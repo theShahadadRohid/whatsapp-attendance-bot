@@ -8,12 +8,12 @@ const attendanceLocationSchema = z.object({
 
 export const checkInSchema = z.object({
   reason: z.string().trim().min(1).max(500).optional(),
-  location: attendanceLocationSchema.optional(),
+  location: attendanceLocationSchema,
 });
 
 export const checkOutSchema = z.object({
   note: z.string().trim().min(1).max(500).optional(),
-  location: attendanceLocationSchema.optional(),
+  location: attendanceLocationSchema,
 });
 
 export const attendanceIdSchema = z.object({

@@ -152,13 +152,21 @@ export async function listEmployees(options?: {
 
   const [employees, total] = await Promise.all([
     EmployeeModel.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: 1, _id: -1 })
       .skip(skip)
       .limit(limit)
       .lean(),
 
     EmployeeModel.countDocuments(filter),
   ]);
+
+  console.log(
+  employees.map((employee) => ({
+    name: employee.fullName,
+    createdAt: employee.createdAt,
+    id: employee._id,
+  })),
+  );
 
   return {
     employees,

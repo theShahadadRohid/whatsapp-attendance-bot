@@ -162,7 +162,7 @@ async function ensureWorkingDay(
  */
 export async function checkInEmployee(
   employeeId: string,
-  input: CheckInPayload = {},
+  input: CheckInPayload,
   now = new Date(),
 ) {
   const employee = await getActiveEmployee(employeeId);
@@ -253,7 +253,7 @@ export async function checkInEmployee(
  */
 export async function checkOutEmployee(
   employeeId: string,
-  input: CheckOutPayload = {},
+  input: CheckOutPayload,
   now = new Date(),
 ) {
   const employee = await getActiveEmployee(employeeId);
@@ -997,7 +997,7 @@ export async function correctAttendance(
 
 export async function checkInEmployeeFromOffice(
   employeeId: string,
-  input: CheckInPayload = {},
+  input: CheckInPayload,
   now = new Date(),
   
 ) {
@@ -1018,7 +1018,7 @@ export async function checkInEmployeeFromOffice(
 
 export async function checkOutEmployeeFromOffice(
   employeeId: string,
-  input: CheckOutPayload = {},
+  input: CheckInPayload,
   now = new Date(),
 ) {
   if (!input.location) {
