@@ -2,6 +2,26 @@
 import { Schema, model, type InferSchemaType } from "mongoose";
 import { EMPLOYMENT_TYPES } from "./employee.types.js";
 
+const homeLocationSchema = new Schema(
+  {
+    latitude: {
+      type: Number,
+      required: true,
+      min: -90,
+      max: 90,
+    },
+    longitude: {
+      type: Number,
+      required: true,
+      min: -180,
+      max: 180,
+    },
+  },
+  {
+    _id: false,
+  },
+);
+
 const employeeSchema = new Schema(
   {
     employeeCode: {
@@ -46,13 +66,18 @@ const employeeSchema = new Schema(
     passwordHash: {
       type: String,
       select: false,
-      default: undefined
+      default: undefined,
     },
 
     employmentType: {
       type: String,
       enum: EMPLOYMENT_TYPES,
       required: true,
+    },
+
+    homeLocation: {
+      type: homeLocationSchema,
+      default: undefined,
     },
 
     department: {

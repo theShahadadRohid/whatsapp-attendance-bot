@@ -1,3 +1,4 @@
+
 import argon2 from "argon2";
 import { EmployeeModel } from "./employee.model.js";
 import type {
@@ -69,6 +70,22 @@ function handleDuplicateEmployeeError(error: unknown): never {
 
 export async function createEmployee(input: CreateEmployeeInput) {
   try {
+    if (input.employmentType === "remote" && !input.homeLocation) {
+      throw new AppError(
+        "Home location is required for remote employees.",
+        400,
+        "REMOTE_HOME_LOCATION_REQUIRED",
+      );
+    }
+
+    if (input.employmentType === "office" && input.homeLocation) {
+      throw new AppError(
+        "Office employees must not have a home location.",
+        400,
+        "OFFICE_HOME_LOCATION_NOT_ALLOWED",
+      );
+    }
+
     const existingEmployee = await EmployeeModel.findOne({
       $or: [
         { employeeCode: input.employeeCode },
@@ -152,21 +169,13 @@ export async function listEmployees(options?: {
 
   const [employees, total] = await Promise.all([
     EmployeeModel.find(filter)
-      .sort({ createdAt: 1, _id: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit)
       .lean(),
 
     EmployeeModel.countDocuments(filter),
   ]);
-
-  console.log(
-  employees.map((employee) => ({
-    name: employee.fullName,
-    createdAt: employee.createdAt,
-    id: employee._id,
-  })),
-  );
 
   return {
     employees,
@@ -220,14 +229,7 @@ export async function updateEmployee(
       }
     }
 
-    const employee = await EmployeeModel.findByIdAndUpdate(
-      id,
-      { $set: input },
-      {
-        new: true,
-        runValidators: true,
-      },
-    ).lean();
+    const employee = await EmployeeModel.findById(id);
 
     if (!employee) {
       throw new AppError(
@@ -237,7 +239,79 @@ export async function updateEmployee(
       );
     }
 
-    return employee;
+    const nextEmploymentType =
+      input.employmentType ?? employee.employmentType;
+
+    if (nextEmploymentType === "remote") {
+      const isSwitchingToRemote =
+        employee.employmentType !== "remote";
+
+      if (isSwitchingToRemote && !input.homeLocation) {
+        throw new AppError(
+          "Home location is required when switching an employee to remote.",
+          400,
+          "REMOTE_HOME_LOCATION_REQUIRED",
+        );
+      }
+
+      if (!input.homeLocation && !employee.homeLocation) {
+        throw new AppError(
+          "Home location is required for remote employees.",
+          400,
+          "REMOTE_HOME_LOCATION_REQUIRED",
+        );
+      }
+    }
+
+    if (nextEmploymentType === "office" && input.homeLocation) {
+      throw new AppError(
+        "Office employees must not have a home location.",
+        400,
+        "OFFICE_HOME_LOCATION_NOT_ALLOWED",
+      );
+    }
+
+    employee.set({
+      ...(input.fullName !== undefined && {
+        fullName: input.fullName,
+      }),
+
+      ...(input.designation !== undefined && {
+        designation: input.designation,
+      }),
+
+      ...(input.officialEmail !== undefined && {
+        officialEmail: input.officialEmail,
+      }),
+
+      ...(input.phoneNumber !== undefined && {
+        phoneNumber: input.phoneNumber,
+      }),
+
+      ...(input.employmentType !== undefined && {
+        employmentType: input.employmentType,
+      }),
+
+      ...(input.department !== undefined && {
+        department: input.department,
+      }),
+
+      ...(input.homeLocation !== undefined && {
+        homeLocation: input.homeLocation,
+      }),
+    });
+
+    if (nextEmploymentType === "office") {
+      employee.set("homeLocation", undefined);
+    }
+
+    const updatedEmployee = await employee.save();
+
+    const safeEmployee = updatedEmployee.toObject();
+
+    delete safeEmployee.passwordHash;
+
+    return safeEmployee;
   } catch (error) {
     handleDuplicateEmployeeError(error);
   }
@@ -256,7 +330,6 @@ export async function deactivateEmployee(id: string) {
 
   return employee;
 }
-
 
 export async function createEmployeeAccount(
   id: string,

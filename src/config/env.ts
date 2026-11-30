@@ -1,10 +1,13 @@
+
 import "dotenv/config";
 import { z } from "zod";
 import { DEFAULT_PORT } from "../constants/app.constants.js";
 
 const optionalString = z.preprocess(
   (value) =>
-    typeof value === "string" && value.trim() === "" ? undefined : value,
+    typeof value === "string" && value.trim() === ""
+      ? undefined
+      : value,
   z.string().trim().min(1).optional(),
 );
 
@@ -23,17 +26,32 @@ const envSchema = z
       .enum(["development", "test", "production"])
       .default("development"),
 
-    PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PORT),
+    PORT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(65535)
+      .default(DEFAULT_PORT),
 
     LOG_LEVEL: z
       .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
       .default("info"),
 
-    CORS_ORIGINS: z.string().default("http://localhost:5173"),
+    CORS_ORIGINS: z
+      .string()
+      .default("http://localhost:5173"),
 
-    API_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+    API_RATE_LIMIT_MAX: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(100),
 
-    API_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
+    API_RATE_LIMIT_WINDOW_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(900000),
 
     JWT_SECRET: z.string().min(32),
 
@@ -44,25 +62,15 @@ const envSchema = z
 
     MONGODB_URI: optionalString,
 
-    WHATSAPP_VERIFY_TOKEN: optionalString,
-    WHATSAPP_ACCESS_TOKEN: optionalString,
-    WHATSAPP_PHONE_NUMBER_ID: optionalString,
-    WHATSAPP_APP_SECRET: optionalString,
-
-    WHATSAPP_API_VERSION: z
-      .string()
-      .regex(/^v\d+\.\d+$/, "Expected format such as v27.0")
-      .default("v27.0"),
-
     OFFICE_LATITUDE: optionalCoordinate(-90, 90),
+
     OFFICE_LONGITUDE: optionalCoordinate(-180, 180),
 
     OFFICE_LOCATION_RADIUS_METERS: z.coerce
       .number()
       .int()
       .positive()
-      .max(10000)
-      .default(50),
+      .default(40),
   })
   .superRefine((data, context) => {
     if (
@@ -78,23 +86,6 @@ const envSchema = z
     }
 
     if (data.NODE_ENV === "production") {
-      const requiredWhatsAppVariables = [
-        "WHATSAPP_VERIFY_TOKEN",
-        "WHATSAPP_ACCESS_TOKEN",
-        "WHATSAPP_PHONE_NUMBER_ID",
-        "WHATSAPP_APP_SECRET",
-      ] as const;
-
-      for (const key of requiredWhatsAppVariables) {
-        if (!data[key]) {
-          context.addIssue({
-            code: "custom",
-            message: `${key} is required in production.`,
-            path: [key],
-          });
-        }
-      }
-
       if (
         data.OFFICE_LATITUDE === undefined ||
         data.OFFICE_LONGITUDE === undefined

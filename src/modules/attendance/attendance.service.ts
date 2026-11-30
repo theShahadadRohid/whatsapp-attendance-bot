@@ -1,5 +1,9 @@
 import mongoose, { Types } from "mongoose";
-import { validateOfficeLocation } from "../locations/location.service.js";
+import {
+  type Coordinates,
+  validateLocationWithinRadius,
+  validateOfficeLocation,
+} from "../locations/location.service.js";
 import { AppError } from "../../common/errors/app-error";
 import { APP_TIME_ZONE } from "../../constants/app.constants";
 import { EmployeeModel } from "../employees/employee.model";
@@ -995,49 +999,96 @@ export async function correctAttendance(
 
 
 
+
+const REMOTE_LOCATION_RADIUS_METERS = 25;
+
+const MINIMUM_CHECKOUT_DELAY_MS = 60 * 60 * 1000;
+
+/**
+ * Validates an employee's GPS location based on their employment type.
+ *
+ * Office employees must be within the company office geofence.
+ * Remote employees must be within their registered home geofence.
+ */
+async function validateEmployeeWorkLocation(
+  employeeId: string,
+  employeeLocation: Coordinates | undefined,
+) {
+  if (!employeeLocation) {
+    throw new AppError(
+      "Location is required for attendance.",
+      400,
+      "LOCATION_REQUIRED",
+    );
+  }
+
+  const employee = await getActiveEmployee(employeeId);
+
+  if (employee.employmentType === "office") {
+    return validateOfficeLocation(employeeLocation);
+  }
+
+  if (employee.employmentType === "remote") {
+    if (!employee.homeLocation) {
+      throw new AppError(
+        "Your registered home location has not been configured. Please contact your administrator.",
+        409,
+        "REMOTE_HOME_LOCATION_NOT_CONFIGURED",
+      );
+    }
+
+    return validateLocationWithinRadius(
+      employeeLocation,
+      {
+        latitude: employee.homeLocation.latitude,
+        longitude: employee.homeLocation.longitude,
+      },
+      REMOTE_LOCATION_RADIUS_METERS,
+      "You must be within 25 metres of your registered home location.",
+      "OUTSIDE_HOME_LOCATION",
+    );
+  }
+
+  throw new AppError(
+    "Invalid employee employment type.",
+    400,
+    "INVALID_EMPLOYMENT_TYPE",
+  );
+}
+
+/**
+ * Employee check-in with employment-type-based GPS validation.
+ */
 export async function checkInEmployeeFromOffice(
   employeeId: string,
   input: CheckInPayload,
   now = new Date(),
-  
 ) {
-
-  console.log(input.location)
-  if (!input.location) {
-    throw new AppError(
-      "Location is required for check-in.",
-      400,
-      "LOCATION_REQUIRED",
-    );
-  }
-
-  validateOfficeLocation(input.location);
+  await validateEmployeeWorkLocation(employeeId, input.location);
 
   return checkInEmployee(employeeId, input, now);
 }
 
-const MINIMUM_CHECKOUT_DELAY_MS = 60 * 60 * 1000;
-
+/**
+ * Employee checkout with employment-type-based GPS validation.
+ */
 export async function checkOutEmployeeFromOffice(
   employeeId: string,
-  input: CheckInPayload,
+  input: CheckOutPayload,
   now = new Date(),
 ) {
-  if (!input.location) {
-    throw new AppError(
-      "Location is required for check-out.",
-      400,
-      "LOCATION_REQUIRED",
-    );
-  }
+  await validateEmployeeWorkLocation(employeeId, input.location);
 
-  validateOfficeLocation(input.location);
+  const todayAttendance = await getEmployeeTodayAttendance(
+    employeeId,
+    now,
+  );
 
-  const todayAttendance = await getEmployeeTodayAttendance(employeeId, now);
   const attendance = todayAttendance.attendance;
 
   if (attendance?.checkInAt) {
     const checkInTime = new Date(attendance.checkInAt).getTime();
+
     const checkoutAvailableAt =
       checkInTime + MINIMUM_CHECKOUT_DELAY_MS;
 
@@ -1052,6 +1103,7 @@ export async function checkOutEmployeeFromOffice(
 
   return checkOutEmployee(employeeId, input, now);
 }
+
 
 export async function getEmployeeTodayAttendance(
   employeeId: string,
