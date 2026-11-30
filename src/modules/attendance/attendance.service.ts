@@ -1016,6 +1016,8 @@ export async function checkInEmployeeFromOffice(
   return checkInEmployee(employeeId, input, now);
 }
 
+const MINIMUM_CHECKOUT_DELAY_MS = 60 * 60 * 1000;
+
 export async function checkOutEmployeeFromOffice(
   employeeId: string,
   input: CheckInPayload,
@@ -1031,15 +1033,35 @@ export async function checkOutEmployeeFromOffice(
 
   validateOfficeLocation(input.location);
 
+  const todayAttendance = await getEmployeeTodayAttendance(employeeId, now);
+  const attendance = todayAttendance.attendance;
+
+  if (attendance?.checkInAt) {
+    const checkInTime = new Date(attendance.checkInAt).getTime();
+    const checkoutAvailableAt =
+      checkInTime + MINIMUM_CHECKOUT_DELAY_MS;
+
+    if (now.getTime() < checkoutAvailableAt) {
+      throw new AppError(
+        "You can check out only after completing 1 hour from check-in.",
+        400,
+        "CHECKOUT_TOO_EARLY",
+      );
+    }
+  }
+
   return checkOutEmployee(employeeId, input, now);
 }
 
-export async function getEmployeeTodayAttendance(employeeId: string) {
+export async function getEmployeeTodayAttendance(
+  employeeId: string,
+  now = new Date(),
+) {
   const employee = await getActiveEmployee(employeeId);
   const schedule = await getCompanyRules();
   const timeZone = schedule.timeZone || APP_TIME_ZONE;
 
-  const today = getLocalDateTime(new Date(), timeZone);
+  const today = getLocalDateTime(now, timeZone);
 
   const attendance = await Attendance.findOne({
     employee: employee._id,
