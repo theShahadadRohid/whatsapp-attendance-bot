@@ -27,6 +27,7 @@ import { PasswordResetRequestModel } from "./password-reset-request.model.js";
 export async function loginAdmin(input: LoginInput) {
   const admin = await AdminModel.findOne({
     email: input.email,
+    role: "manager",
   }).select("+passwordHash");
 
   if (!admin || !admin.isActive) {

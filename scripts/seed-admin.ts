@@ -1,8 +1,12 @@
+
 import argon2 from "argon2";
 import mongoose from "mongoose";
 
 import { env } from "../src/config/env.js";
+
 import { AdminModel } from "../src/modules/auth/admin.model.js";
+import { PlatformUserModel } from "../src/modules/platform/users/platform-user.model.js";
+import { PLATFORM_PERMISSIONS } from "../src/modules/platform/permissions/platform-permissions.js";
 
 async function seedAdmin() {
   try {
@@ -12,7 +16,7 @@ async function seedAdmin() {
 
     if (!fullName || !email || !password) {
       throw new Error(
-        "Set SEED_ADMIN_NAME, SEED_ADMIN_EMAIL, and SEED_ADMIN_PASSWORD."
+        "Set SEED_ADMIN_NAME, SEED_ADMIN_EMAIL, and SEED_ADMIN_PASSWORD.",
       );
     }
 
@@ -22,38 +26,54 @@ async function seedAdmin() {
 
     const mongoUri = env.MONGODB_URI;
 
-    if (!mongoUri) {
-      throw new Error("MONGODB_URI is required to seed the admin.");
+if (!mongoUri) {
+  throw new Error("MONGODB_URI is required to seed the platform owner.");
+}
+
+await mongoose.connect(mongoUri);
+
+    if (await AdminModel.exists({ role: "super_admin" })) {
+      throw new Error(
+        "A legacy super_admin exists. Run the migration script instead.",
+      );
     }
 
-    await mongoose.connect(mongoUri);
+    if (await PlatformUserModel.exists({ role: "platform_owner" })) {
+      throw new Error(
+        "A platform owner already exists. Seeding cancelled.",
+      );
+    }
 
-    if (await AdminModel.exists({})) {
-      throw new Error("An admin already exists. Seeding cancelled.");
+    if (await PlatformUserModel.exists({ email })) {
+      throw new Error(
+        "A platform user with this email already exists.",
+      );
     }
 
     const passwordHash = await argon2.hash(password);
 
-    const admin = await AdminModel.create({
+    const platformOwner = await PlatformUserModel.create({
       fullName,
       email,
       passwordHash,
-      role: "super_admin",
+      role: "platform_owner",
+      permissions: [...PLATFORM_PERMISSIONS],
       isActive: true,
     });
 
-    console.log("Super-admin created successfully.");
-    console.log("Admin ID:", admin.id);
-    console.log("Email:", admin.email);
+    console.log("Platform owner created successfully.");
+    console.log("Platform owner ID:", platformOwner.id);
+    console.log("Email:", platformOwner.email);
   } catch (error) {
     console.error(
-      "Failed to seed admin:",
-      error instanceof Error ? error.message : error
+      "Failed to seed platform owner:",
+      error instanceof Error ? error.message : error,
     );
+
     process.exitCode = 1;
   } finally {
     await mongoose.disconnect().catch(() => {});
   }
 }
 
-seedAdmin();
+void seedAdmin();
