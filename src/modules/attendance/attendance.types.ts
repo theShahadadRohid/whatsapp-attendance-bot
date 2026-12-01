@@ -1,4 +1,3 @@
-
 import type { Types } from "mongoose";
 
 export const ATTENDANCE_STATUSES = [
@@ -24,6 +23,15 @@ export const CHECK_OUT_STATUSES = [
 
 export type CheckOutStatus = (typeof CHECK_OUT_STATUSES)[number];
 
+export const ATTENDANCE_ACTION_METHODS = [
+  "employee",
+  "admin",
+  "system",
+] as const;
+
+export type AttendanceActionMethod =
+  (typeof ATTENDANCE_ACTION_METHODS)[number];
+
 export interface AttendanceLocation {
   latitude: number;
   longitude: number;
@@ -41,11 +49,15 @@ export interface AttendanceRecord {
   checkInStatus?: CheckInStatus;
   checkInReason?: string;
   checkInLocation?: AttendanceLocation;
+  checkInMethod?: AttendanceActionMethod;
+  checkInRecordedBy?: Types.ObjectId;
 
   checkOutAt?: Date;
   checkOutStatus?: CheckOutStatus;
   checkOutNote?: string;
   checkOutLocation?: AttendanceLocation;
+  checkOutMethod?: AttendanceActionMethod;
+  checkOutRecordedBy?: Types.ObjectId;
 
   isAutoCheckout: boolean;
   needsReview: boolean;

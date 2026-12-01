@@ -1,3 +1,4 @@
+
 import { Router, type RequestHandler } from "express";
 
 import { requireAuth } from "../../common/middleware/auth.middleware.js";
@@ -53,10 +54,7 @@ const validateEmployeeId: RequestHandler = (req, _res, next) => {
   next();
 };
 
-attendanceRouter.use(
-  requireAuth,
-  requireOrganizationAccess,
-);
+attendanceRouter.use(requireAuth, requireOrganizationAccess);
 
 // Dashboard and attendance records.
 attendanceRouter.get(

@@ -15,6 +15,8 @@ import {
 import { Attendance } from "./attendance.model";
 import type { CheckInPayload, CheckOutPayload, CorrectAttendancePayload } from "./attendance.schema";
 
+import type { AttendanceActionMethod } from "./attendance.types.js";
+
 function getLocalDateTime(date: Date, timeZone: string) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone,
@@ -222,7 +224,15 @@ export async function checkInEmployee(
   employeeId: string,
   input: CheckInPayload,
   now = new Date(),
+  recordedByAdminId?: string,
 ) {
+  if (recordedByAdminId && !isValidObjectId(recordedByAdminId)) {
+    throw new AppError(
+      "Invalid admin ID.",
+      400,
+      "INVALID_ADMIN_ID",
+    );
+  }
   const employee = await getActiveEmployee(employeeId, organizationId);
   const schedule = await getCompanyRules(organizationId);
 
@@ -276,6 +286,10 @@ export async function checkInEmployee(
     }
   }
 
+  const checkInMethod: AttendanceActionMethod = recordedByAdminId
+  ? "admin"
+  : "employee";
+
   const attendanceData = {
   organizationId: employee.organizationId,
   employee: employee._id,
@@ -290,6 +304,10 @@ export async function checkInEmployee(
   ...(input.location && {
     checkInLocation: input.location,
   }),
+      checkInMethod,
+    ...(recordedByAdminId && {
+      checkInRecordedBy: new Types.ObjectId(recordedByAdminId),
+    }),
   isAutoCheckout: false,
   needsReview: false,
 };
@@ -317,7 +335,15 @@ export async function checkOutEmployee(
   employeeId: string,
   input: CheckOutPayload,
   now = new Date(),
+  recordedByAdminId?: string,
 ) {
+  if (recordedByAdminId && !isValidObjectId(recordedByAdminId)) {
+    throw new AppError(
+      "Invalid admin ID.",
+      400,
+      "INVALID_ADMIN_ID",
+    );
+  }
   const employee = await getActiveEmployee(employeeId, organizationId);
   const schedule = await getCompanyRules(organizationId);
 
@@ -386,6 +412,12 @@ export async function checkOutEmployee(
   if (input.location) {
   attendance.checkOutLocation = input.location;
 }
+
+  attendance.checkOutMethod = recordedByAdminId ? "admin" : "employee";
+
+  if (recordedByAdminId) {
+    attendance.checkOutRecordedBy = new Types.ObjectId(recordedByAdminId);
+  }
 
   return attendance.save();
 }
@@ -489,8 +521,9 @@ if (!workingDays.includes(weekday)) {
     if (existing?.checkInAt && !existing.checkOutAt) {
       if (schedule.checkOut.autoCheckoutEnabled) {
         existing.checkOutAt = autoCheckoutAt;
-        existing.checkOutStatus = "normal";
-        existing.isAutoCheckout = true;
+existing.checkOutStatus = "normal";
+existing.checkOutMethod = "system";
+existing.isAutoCheckout = true;
         existing.needsReview =
           schedule.checkOut.flagAutoCheckoutForReview;
         existing.reviewReason = "Automatically checked out at end of day.";

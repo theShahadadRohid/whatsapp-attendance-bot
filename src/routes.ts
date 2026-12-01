@@ -37,8 +37,10 @@ apiRouter.use(
   scheduleRouter,
 );
 
-// Legacy attendance routes will be migrated separately.
-apiRouter.use("/attendance", attendanceRouter);
+apiRouter.use(
+  "/organizations/:organizationId/attendance",
+  attendanceRouter,
+);
 
 // Employee self-service attendance routes.
 apiRouter.use("/employee/attendance", employeeAttendanceRouter);

@@ -1,10 +1,10 @@
-
 import mongoose, { Schema } from "mongoose";
 
 import type { AttendanceRecord } from "./attendance.types.js";
 
 import {
   ATTENDANCE_STATUSES,
+  ATTENDANCE_ACTION_METHODS,
   CHECK_IN_STATUSES,
   CHECK_OUT_STATUSES,
 } from "./attendance.types.js";
@@ -75,6 +75,16 @@ const attendanceSchema = new Schema<AttendanceRecord>(
       type: locationSchema,
     },
 
+    checkInMethod: {
+      type: String,
+      enum: ATTENDANCE_ACTION_METHODS,
+    },
+
+    checkInRecordedBy: {
+      type: Schema.Types.ObjectId,
+      ref: "Admin",
+    },
+
     checkOutAt: Date,
 
     checkOutStatus: {
@@ -90,6 +100,16 @@ const attendanceSchema = new Schema<AttendanceRecord>(
 
     checkOutLocation: {
       type: locationSchema,
+    },
+
+    checkOutMethod: {
+      type: String,
+      enum: ATTENDANCE_ACTION_METHODS,
+    },
+
+    checkOutRecordedBy: {
+      type: Schema.Types.ObjectId,
+      ref: "Admin",
     },
 
     isAutoCheckout: {
