@@ -20,17 +20,30 @@ async function seedAdmin() {
       );
     }
 
-    if (password.length < 12) {
-      throw new Error("Password must contain at least 12 characters.");
+    if (fullName.length < 2 || fullName.length > 100) {
+      throw new Error(
+        "SEED_ADMIN_NAME must contain between 2 and 100 characters.",
+      );
+    }
+
+    if (password.length < 12 || password.length > 128) {
+      throw new Error(
+        "SEED_ADMIN_PASSWORD must contain between 12 and 128 characters.",
+      );
     }
 
     const mongoUri = env.MONGODB_URI;
 
-if (!mongoUri) {
-  throw new Error("MONGODB_URI is required to seed the platform owner.");
-}
+    if (!mongoUri) {
+      throw new Error(
+        "MONGODB_URI is required to seed the platform owner.",
+      );
+    }
 
-await mongoose.connect(mongoUri);
+    await mongoose.connect(mongoUri);
+
+    // Ensure unique email and single-owner indexes exist.
+    await PlatformUserModel.init();
 
     if (await AdminModel.exists({ role: "super_admin" })) {
       throw new Error(
@@ -63,7 +76,7 @@ await mongoose.connect(mongoUri);
 
     console.log("Platform owner created successfully.");
     console.log("Platform owner ID:", platformOwner.id);
-    console.log("Email:", platformOwner.email);
+    console.log("Platform owner email:", platformOwner.email);
   } catch (error) {
     console.error(
       "Failed to seed platform owner:",
