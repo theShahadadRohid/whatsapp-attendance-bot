@@ -50,6 +50,7 @@ export async function loginPlatformUser(input: PlatformLoginInput) {
     {
       accountType: "platform",
       role: platformUser.role,
+      tokenVersion: platformUser.tokenVersion,
     },
     env.JWT_SECRET,
     {
@@ -64,7 +65,6 @@ export async function loginPlatformUser(input: PlatformLoginInput) {
     accessToken,
     tokenType: AUTH_TOKEN.TYPE,
     expiresIn: AUTH_TOKEN.ACCESS_TOKEN_EXPIRES_IN_SECONDS,
-
     platformUser: {
       id: platformUser.id,
       fullName: platformUser.fullName,

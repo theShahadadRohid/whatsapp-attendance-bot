@@ -43,6 +43,13 @@ const platformUserSchema = new Schema(
       default: [],
     },
 
+    tokenVersion: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+    },
+
     isActive: {
       type: Boolean,
       required: true,
@@ -56,7 +63,6 @@ const platformUserSchema = new Schema(
   },
 );
 
-// Only one platform_owner can exist.
 platformUserSchema.index(
   { role: 1 },
   {
@@ -69,7 +75,6 @@ platformUserSchema.index(
 );
 
 export type PlatformUser = InferSchemaType<typeof platformUserSchema>;
-
 export type PlatformRole = (typeof PLATFORM_ROLES)[number];
 
 export const PlatformUserModel = model(
