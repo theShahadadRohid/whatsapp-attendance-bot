@@ -8,11 +8,13 @@ import { attendanceRouter } from "./modules/attendance/attendance.routes.js";
 import { employeeAttendanceRouter } from "./modules/attendance/employee-attendance.routes.js";
 
 import platformAuthRouter from "./modules/platform/auth/platform-auth.routes.js";
+import platformUsersRouter from "./modules/platform/users/platform-user.routes.js";
 
 export const apiRouter = Router();
 
 // Platform routes
 apiRouter.use("/platform/auth", platformAuthRouter);
+apiRouter.use("/platform/users", platformUsersRouter);
 
 // Existing application routes
 apiRouter.use("/auth", authRouter);
