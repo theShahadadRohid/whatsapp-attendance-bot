@@ -1,14 +1,18 @@
 
 import { Router, type RequestHandler } from "express";
-import { AppError } from "../../common/errors/app-error";
-import { requireAuth } from "../../common/middleware/auth.middleware";
-import type { AuthenticatedRequest } from "../../modules/auth/auth.types.js";
-import { validateBody } from "../../common/middleware/validate.middleware";
+
+import { requireAuth } from "../../common/middleware/auth.middleware.js";
+import { requireOrganizationAccess } from "../../common/middleware/organization.middleware.js";
+import { requireOrganizationPermission } from "../../common/middleware/permission.middleware.js";
+import { validateBody } from "../../common/middleware/validate.middleware.js";
+
 import {
   createHolidaySchema,
   updateCompanyScheduleSchema,
   updateHolidaySchema,
-} from "./schedule.schema";
+  holidayIdSchema,
+} from "./schedule.schema.js";
+
 import {
   getScheduleHandler,
   updateScheduleHandler,
@@ -17,63 +21,81 @@ import {
   getHolidayHandler,
   updateHolidayHandler,
   deleteHolidayHandler,
-} from "./schedule.controller";
+} from "./schedule.controller.js";
 
-export const scheduleRouter = Router();
+export const scheduleRouter = Router({
+  mergeParams: true,
+});
 
-/**
- * Only authenticated managers and super admins
- * can manage company schedules and holidays.
- */
-const requireScheduleManager: RequestHandler = (req, _res, next) => {
-  const authenticatedRequest = req as AuthenticatedRequest;
-  const role = authenticatedRequest.auth?.role;
+const validateHolidayId: RequestHandler = (
+  req,
+  _res,
+  next,
+) => {
+  const result = holidayIdSchema.safeParse({
+    id: req.params.id,
+  });
 
-  if (!role) {
-    return next(
-      new AppError("Authentication required.", 401, "UNAUTHORIZED"),
-    );
-  }
-
-  if (role !== "manager" && role !== "super_admin") {
-    return next(
-      new AppError(
-        "You do not have permission to manage schedules.",
-        403,
-        "FORBIDDEN",
-      ),
-    );
+  if (!result.success) {
+    next(result.error);
+    return;
   }
 
   next();
 };
 
-scheduleRouter.use(requireAuth, requireScheduleManager);
+// All schedule routes require verified organization membership.
+scheduleRouter.use(
+  requireAuth,
+  requireOrganizationAccess,
+);
 
-// Company schedule
-scheduleRouter.get("/", getScheduleHandler);
+// Organization schedule.
+scheduleRouter.get(
+  "/",
+  requireOrganizationPermission("schedules.view"),
+  getScheduleHandler,
+);
 
 scheduleRouter.patch(
   "/",
+  requireOrganizationPermission("schedules.manage"),
   validateBody(updateCompanyScheduleSchema),
   updateScheduleHandler,
 );
 
-// Company holidays
-scheduleRouter.get("/holidays", listHolidaysHandler);
+// Organization holidays.
+scheduleRouter.get(
+  "/holidays",
+  requireOrganizationPermission("schedules.view"),
+  listHolidaysHandler,
+);
 
 scheduleRouter.post(
   "/holidays",
+  requireOrganizationPermission("schedules.manage"),
   validateBody(createHolidaySchema),
   createHolidayHandler,
 );
 
-scheduleRouter.get("/holidays/:id", getHolidayHandler);
+scheduleRouter.get(
+  "/holidays/:id",
+  requireOrganizationPermission("schedules.view"),
+  validateHolidayId,
+  getHolidayHandler,
+);
 
 scheduleRouter.patch(
   "/holidays/:id",
+  requireOrganizationPermission("schedules.manage"),
+  validateHolidayId,
   validateBody(updateHolidaySchema),
   updateHolidayHandler,
 );
 
-scheduleRouter.delete("/holidays/:id", deleteHolidayHandler);
+scheduleRouter.delete(
+  "/holidays/:id",
+  requireOrganizationPermission("schedules.manage"),
+  validateHolidayId,
+  deleteHolidayHandler,
+);
