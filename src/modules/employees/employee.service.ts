@@ -1,11 +1,29 @@
-
 import argon2 from "argon2";
+import mongoose from "mongoose";
+
 import { EmployeeModel } from "./employee.model.js";
+
 import type {
   CreateEmployeeInput,
   UpdateEmployeeInput,
 } from "./employee.types.js";
+
+import { PlatformOrganizationModel } from "../platform/organizations/platform-organization.model.js";
+
+import { OrganizationMembershipModel } from "../organizations/members/organization-membership.model.js";
+
 import { AppError } from "../../common/errors/app-error.js";
+import { ERROR_CODES } from "../../common/errors/error-codes.js";
+import { ERROR_MESSAGES } from "../../common/errors/error-messages.js";
+import { HTTP_STATUS } from "../../common/errors/error-status.js";
+
+function createEmployeeError(
+  message: string,
+  status: number,
+  code: string,
+): AppError {
+  return new AppError(message, status, code);
+}
 
 function getDuplicateEmployeeError(error: unknown): AppError | null {
   if (
@@ -32,26 +50,26 @@ function getDuplicateEmployeeError(error: unknown): AppError | null {
       : {};
 
   if ("employeeCode" in keyPattern || "employeeCode" in keyValue) {
-    return new AppError(
-      "An employee with this employee code already exists.",
-      409,
-      "EMPLOYEE_CODE_EXISTS",
+    return createEmployeeError(
+      ERROR_MESSAGES.DUPLICATE_RESOURCE,
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.DUPLICATE_RESOURCE,
     );
   }
 
   if ("phoneNumber" in keyPattern || "phoneNumber" in keyValue) {
-    return new AppError(
-      "An employee with this phone number already exists.",
-      409,
-      "EMPLOYEE_PHONE_EXISTS",
+    return createEmployeeError(
+      ERROR_MESSAGES.DUPLICATE_RESOURCE,
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.DUPLICATE_RESOURCE,
     );
   }
 
   if ("officialEmail" in keyPattern || "officialEmail" in keyValue) {
-    return new AppError(
-      "An employee with this official email already exists.",
-      409,
-      "EMPLOYEE_EMAIL_EXISTS",
+    return createEmployeeError(
+      ERROR_MESSAGES.DUPLICATE_RESOURCE,
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.DUPLICATE_RESOURCE,
     );
   }
 
@@ -68,85 +86,182 @@ function handleDuplicateEmployeeError(error: unknown): never {
   throw error;
 }
 
-export async function createEmployee(input: CreateEmployeeInput) {
+/**
+ * Confirms that:
+ * - The organization exists.
+ * - The organization is active.
+ * - The authenticated admin has an active owner/admin membership.
+ */
+async function assertOrganizationAdminAccess(
+  organizationId: string,
+  adminId: string,
+  session?: mongoose.ClientSession,
+): Promise<void> {
+  const [organization, membership] = await Promise.all([
+    PlatformOrganizationModel.findById(organizationId)
+      .select("status")
+      .session(session ?? null)
+      .lean(),
+
+    OrganizationMembershipModel.findOne({
+      organizationId,
+      memberType: "admin",
+      memberId: adminId,
+      role: { $in: ["owner", "admin"] },
+      status: "active",
+    })
+      .session(session ?? null)
+      .lean(),
+  ]);
+
+  if (!organization) {
+    throw createEmployeeError(
+      ERROR_MESSAGES.ORGANIZATION_NOT_FOUND,
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.ORGANIZATION_NOT_FOUND,
+    );
+  }
+
+  if (organization.status !== "active") {
+    throw createEmployeeError(
+      ERROR_MESSAGES.ORGANIZATION_SUSPENDED,
+      HTTP_STATUS.FORBIDDEN,
+      ERROR_CODES.ORGANIZATION_SUSPENDED,
+    );
+  }
+
+  if (!membership) {
+    throw createEmployeeError(
+      ERROR_MESSAGES.PERMISSION_DENIED,
+      HTTP_STATUS.FORBIDDEN,
+      ERROR_CODES.PERMISSION_DENIED,
+    );
+  }
+}
+
+export async function createEmployee(
+  organizationId: string,
+  adminId: string,
+  input: CreateEmployeeInput,
+) {
   try {
     if (input.employmentType === "remote" && !input.homeLocation) {
-      throw new AppError(
+      throw createEmployeeError(
         "Home location is required for remote employees.",
-        400,
-        "REMOTE_HOME_LOCATION_REQUIRED",
+        HTTP_STATUS.BAD_REQUEST,
+        ERROR_CODES.VALIDATION_ERROR,
       );
     }
 
     if (input.employmentType === "office" && input.homeLocation) {
-      throw new AppError(
+      throw createEmployeeError(
         "Office employees must not have a home location.",
-        400,
-        "OFFICE_HOME_LOCATION_NOT_ALLOWED",
+        HTTP_STATUS.BAD_REQUEST,
+        ERROR_CODES.VALIDATION_ERROR,
       );
     }
 
-    const existingEmployee = await EmployeeModel.findOne({
-      $or: [
-        { employeeCode: input.employeeCode },
-        { phoneNumber: input.phoneNumber },
-        { officialEmail: input.officialEmail },
-      ],
-    }).lean();
+    const session = await mongoose.startSession();
 
-    if (existingEmployee) {
-      if (existingEmployee.employeeCode === input.employeeCode) {
-        throw new AppError(
-          "An employee with this employee code already exists.",
-          409,
-          "EMPLOYEE_CODE_EXISTS",
+    let safeEmployee: Record<string, unknown> | undefined;
+
+    try {
+      await session.withTransaction(async () => {
+        await assertOrganizationAdminAccess(
+          organizationId,
+          adminId,
+          session,
         );
-      }
 
-      if (existingEmployee.phoneNumber === input.phoneNumber) {
-        throw new AppError(
-          "An employee with this phone number already exists.",
-          409,
-          "EMPLOYEE_PHONE_EXISTS",
+        const existingEmployee = await EmployeeModel.findOne({
+          organizationId,
+          employeeCode: input.employeeCode,
+        })
+          .session(session)
+          .lean();
+
+        if (existingEmployee) {
+          throw createEmployeeError(
+            ERROR_MESSAGES.DUPLICATE_RESOURCE,
+            HTTP_STATUS.CONFLICT,
+            ERROR_CODES.DUPLICATE_RESOURCE,
+          );
+        }
+
+        const { password, ...employeeData } = input;
+        const passwordHash = await argon2.hash(password);
+
+        const [employee] = await EmployeeModel.create(
+          [
+            {
+              ...employeeData,
+              organizationId,
+              passwordHash,
+            },
+          ],
+          { session },
         );
-      }
 
-      throw new AppError(
-        "An employee with this official email already exists.",
-        409,
-        "EMPLOYEE_EMAIL_EXISTS",
+        await OrganizationMembershipModel.create(
+          [
+            {
+              organizationId,
+              memberType: "employee",
+              memberId: employee._id,
+              role: "employee",
+              permissions: [],
+              status: "active",
+            },
+          ],
+          { session },
+        );
+
+        const employeeObject = employee.toObject();
+        delete employeeObject.passwordHash;
+
+        safeEmployee = {
+          ...employeeObject,
+          hasAccount: true,
+        };
+      });
+    } finally {
+      await session.endSession();
+    }
+
+    if (!safeEmployee) {
+      throw createEmployeeError(
+        ERROR_MESSAGES.INTERNAL_SERVER_ERROR,
+        HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        ERROR_CODES.INTERNAL_SERVER_ERROR,
       );
     }
 
-    const { password, ...employeeData } = input;
-
-    const passwordHash = await argon2.hash(password);
-
-    const employee = await EmployeeModel.create({
-      ...employeeData,
-      passwordHash,
-    });
-
-    const safeEmployee = employee.toObject();
-
-    delete safeEmployee.passwordHash;
-
-    return {
-      ...safeEmployee,
-      hasAccount: true,
-    };
+    return safeEmployee;
   } catch (error) {
     handleDuplicateEmployeeError(error);
   }
 }
 
-export async function getEmployeeById(id: string) {
-  const employee = await EmployeeModel.findById(id)
+export async function getEmployeeById(
+  organizationId: string,
+  adminId: string,
+  id: string,
+) {
+  await assertOrganizationAdminAccess(organizationId, adminId);
+
+  const employee = await EmployeeModel.findOne({
+    _id: id,
+    organizationId,
+  })
     .select("+passwordHash")
     .lean();
 
   if (!employee) {
-    throw new AppError("Employee not found.", 404, "EMPLOYEE_NOT_FOUND");
+    throw createEmployeeError(
+      ERROR_MESSAGES.EMPLOYEE_NOT_FOUND,
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.EMPLOYEE_NOT_FOUND,
+    );
   }
 
   const { passwordHash, ...safeEmployee } = employee;
@@ -157,15 +272,24 @@ export async function getEmployeeById(id: string) {
   };
 }
 
-export async function listEmployees(options?: {
-  includeInactive?: boolean;
-  limit?: number;
-  skip?: number;
-}) {
+export async function listEmployees(
+  organizationId: string,
+  adminId: string,
+  options?: {
+    includeInactive?: boolean;
+    limit?: number;
+    skip?: number;
+  },
+) {
+  await assertOrganizationAdminAccess(organizationId, adminId);
+
   const limit = Math.min(Math.max(options?.limit ?? 20, 1), 100);
   const skip = Math.max(options?.skip ?? 0, 0);
 
-  const filter = options?.includeInactive ? {} : { isActive: true };
+  const filter = {
+    organizationId,
+    ...(options?.includeInactive ? {} : { isActive: true }),
+  };
 
   const [employees, total] = await Promise.all([
     EmployeeModel.find(filter)
@@ -189,10 +313,27 @@ export async function listEmployees(options?: {
 }
 
 export async function updateEmployee(
+  organizationId: string,
+  adminId: string,
   id: string,
   input: UpdateEmployeeInput,
 ) {
   try {
+    await assertOrganizationAdminAccess(organizationId, adminId);
+
+    const employee = await EmployeeModel.findOne({
+      _id: id,
+      organizationId,
+    });
+
+    if (!employee) {
+      throw createEmployeeError(
+        ERROR_MESSAGES.EMPLOYEE_NOT_FOUND,
+        HTTP_STATUS.NOT_FOUND,
+        ERROR_CODES.EMPLOYEE_NOT_FOUND,
+      );
+    }
+
     const duplicateConditions = [];
 
     if (input.phoneNumber) {
@@ -210,33 +351,12 @@ export async function updateEmployee(
       }).lean();
 
       if (existingEmployee) {
-        if (
-          input.phoneNumber &&
-          existingEmployee.phoneNumber === input.phoneNumber
-        ) {
-          throw new AppError(
-            "An employee with this phone number already exists.",
-            409,
-            "EMPLOYEE_PHONE_EXISTS",
-          );
-        }
-
-        throw new AppError(
-          "An employee with this official email already exists.",
-          409,
-          "EMPLOYEE_EMAIL_EXISTS",
+        throw createEmployeeError(
+          ERROR_MESSAGES.DUPLICATE_RESOURCE,
+          HTTP_STATUS.CONFLICT,
+          ERROR_CODES.DUPLICATE_RESOURCE,
         );
       }
-    }
-
-    const employee = await EmployeeModel.findById(id);
-
-    if (!employee) {
-      throw new AppError(
-        "Employee not found.",
-        404,
-        "EMPLOYEE_NOT_FOUND",
-      );
     }
 
     const nextEmploymentType =
@@ -247,27 +367,27 @@ export async function updateEmployee(
         employee.employmentType !== "remote";
 
       if (isSwitchingToRemote && !input.homeLocation) {
-        throw new AppError(
+        throw createEmployeeError(
           "Home location is required when switching an employee to remote.",
-          400,
-          "REMOTE_HOME_LOCATION_REQUIRED",
+          HTTP_STATUS.BAD_REQUEST,
+          ERROR_CODES.VALIDATION_ERROR,
         );
       }
 
       if (!input.homeLocation && !employee.homeLocation) {
-        throw new AppError(
+        throw createEmployeeError(
           "Home location is required for remote employees.",
-          400,
-          "REMOTE_HOME_LOCATION_REQUIRED",
+          HTTP_STATUS.BAD_REQUEST,
+          ERROR_CODES.VALIDATION_ERROR,
         );
       }
     }
 
     if (nextEmploymentType === "office" && input.homeLocation) {
-      throw new AppError(
+      throw createEmployeeError(
         "Office employees must not have a home location.",
-        400,
-        "OFFICE_HOME_LOCATION_NOT_ALLOWED",
+        HTTP_STATUS.BAD_REQUEST,
+        ERROR_CODES.VALIDATION_ERROR,
       );
     }
 
@@ -308,7 +428,6 @@ export async function updateEmployee(
     const updatedEmployee = await employee.save();
 
     const safeEmployee = updatedEmployee.toObject();
-
     delete safeEmployee.passwordHash;
 
     return safeEmployee;
@@ -317,56 +436,83 @@ export async function updateEmployee(
   }
 }
 
-export async function deactivateEmployee(id: string) {
-  const employee = await EmployeeModel.findByIdAndUpdate(
-    id,
-    { $set: { isActive: false } },
-    { new: true, runValidators: true },
+export async function deactivateEmployee(
+  organizationId: string,
+  adminId: string,
+  id: string,
+) {
+  await assertOrganizationAdminAccess(organizationId, adminId);
+
+  const employee = await EmployeeModel.findOneAndUpdate(
+    {
+      _id: id,
+      organizationId,
+    },
+    {
+      $set: {
+        isActive: false,
+      },
+    },
+    {
+      new: true,
+      runValidators: true,
+    },
   ).lean();
 
   if (!employee) {
-    throw new AppError("Employee not found.", 404, "EMPLOYEE_NOT_FOUND");
+    throw createEmployeeError(
+      ERROR_MESSAGES.EMPLOYEE_NOT_FOUND,
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.EMPLOYEE_NOT_FOUND,
+    );
   }
 
   return employee;
 }
 
 export async function createEmployeeAccount(
+  organizationId: string,
+  adminId: string,
   id: string,
   password: string,
 ) {
-  const employee = await EmployeeModel.findById(id).select("+passwordHash");
+  await assertOrganizationAdminAccess(organizationId, adminId);
+
+  const employee = await EmployeeModel.findOne({
+    _id: id,
+    organizationId,
+  }).select("+passwordHash");
 
   if (!employee) {
-    throw new AppError(
-      "Employee not found.",
-      404,
-      "EMPLOYEE_NOT_FOUND",
+    throw createEmployeeError(
+      ERROR_MESSAGES.EMPLOYEE_NOT_FOUND,
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.EMPLOYEE_NOT_FOUND,
     );
   }
 
   if (!employee.isActive) {
-    throw new AppError(
-      "Cannot create an account for an inactive employee.",
-      400,
-      "EMPLOYEE_INACTIVE",
+    throw createEmployeeError(
+      ERROR_MESSAGES.EMPLOYEE_INACTIVE,
+      HTTP_STATUS.BAD_REQUEST,
+      ERROR_CODES.EMPLOYEE_INACTIVE,
     );
   }
 
   if (employee.passwordHash) {
-    throw new AppError(
-      "This employee already has a login account.",
-      409,
-      "EMPLOYEE_ACCOUNT_EXISTS",
+    throw createEmployeeError(
+      ERROR_MESSAGES.DUPLICATE_RESOURCE,
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.DUPLICATE_RESOURCE,
     );
   }
 
   const passwordHash = await argon2.hash(password);
 
-  // Atomic update prevents two simultaneous account creations.
   const result = await EmployeeModel.updateOne(
     {
       _id: id,
+      organizationId,
       passwordHash: { $exists: false },
     },
     {
@@ -375,12 +521,12 @@ export async function createEmployeeAccount(
   );
 
   if (result.modifiedCount !== 1) {
-    throw new AppError(
-      "An employee login account already exists.",
-      409,
-      "EMPLOYEE_ACCOUNT_EXISTS",
+    throw createEmployeeError(
+      ERROR_MESSAGES.DUPLICATE_RESOURCE,
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.DUPLICATE_RESOURCE,
     );
   }
 
-  return getEmployeeById(id);
+  return getEmployeeById(organizationId, adminId, id);
 }
