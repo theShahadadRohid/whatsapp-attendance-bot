@@ -1,60 +1,74 @@
 
 import type { RequestHandler } from "express";
 
-import { loginAdmin, loginEmployee } from "./auth.service.js";
-import type { AuthenticatedRequest } from "./auth.types.js";
 import {
+  loginAdmin,
+  loginEmployee,
   changeEmployeePassword,
   requestEmployeePasswordReset,
   listPasswordResetRequests,
   adminResetEmployeePassword,
 } from "./auth.service.js";
+
+import type { AuthenticatedRequest } from "./auth.types.js";
+
 import { AppError } from "../../common/errors/app-error.js";
+import { ERROR_CODES } from "../../common/errors/error-codes.js";
+import { HTTP_STATUS } from "../../common/errors/error-status.js";
+
 import { getEmployeeById } from "../employees/employee.service.js";
 
-export const login: RequestHandler = async (req, res) => {
-  const result = await loginAdmin(req.body);
+export const login: RequestHandler = async (req, res, next) => {
+  try {
+    const result = await loginAdmin(req.body);
 
-  res.status(200).json({
-    success: true,
-    data: result,
-  });
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
 };
 
-export const employeeLogin: RequestHandler = async (req, res) => {
-  const result = await loginEmployee(req.body);
+export const employeeLogin: RequestHandler = async (req, res, next) => {
+  try {
+    const result = await loginEmployee(req.body);
 
-  res.status(200).json({
-    success: true,
-    data: result,
-  });
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
 };
 
-export const getCurrentAdmin: RequestHandler = (req, res) => {
-  const authenticatedReq = req as AuthenticatedRequest;
-  const user = authenticatedReq.auth;
+export const getCurrentAdmin: RequestHandler = (req, res, next) => {
+  try {
+    const authenticatedReq = req as AuthenticatedRequest;
+    const user = authenticatedReq.auth;
 
-  if (!user) {
-    res.status(401).json({
-      success: false,
-      error: {
-        code: "UNAUTHENTICATED",
-        message: "Authentication required.",
+    if (!user || user.accountType !== "admin") {
+      throw new AppError(
+        "Authentication required.",
+        HTTP_STATUS.UNAUTHORIZED,
+        ERROR_CODES.UNAUTHENTICATED,
+      );
+    }
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      data: {
+        id: user.adminId,
+        role: user.role,
       },
     });
-    return;
+  } catch (error) {
+    next(error);
   }
-
-  res.status(200).json({
-    success: true,
-    data: {
-      id: user.accountType === "admin" ? user.adminId : undefined,
-      role: user.role,
-    },
-  });
 };
 
-// Current authenticated employee
 export const getCurrentEmployee: RequestHandler = async (
   req,
   res,
@@ -67,8 +81,8 @@ export const getCurrentEmployee: RequestHandler = async (
     if (!user || user.accountType !== "employee") {
       throw new AppError(
         "Employee authentication required.",
-        401,
-        "UNAUTHENTICATED",
+        HTTP_STATUS.UNAUTHORIZED,
+        ERROR_CODES.UNAUTHENTICATED,
       );
     }
 
@@ -77,12 +91,12 @@ export const getCurrentEmployee: RequestHandler = async (
     if (!employee.isActive) {
       throw new AppError(
         "Your employee account is inactive.",
-        403,
-        "EMPLOYEE_INACTIVE",
+        HTTP_STATUS.FORBIDDEN,
+        ERROR_CODES.EMPLOYEE_INACTIVE,
       );
     }
 
-    res.status(200).json({
+    res.status(HTTP_STATUS.OK).json({
       success: true,
       data: {
         id: employee._id.toString(),
@@ -109,7 +123,6 @@ export const getCurrentEmployee: RequestHandler = async (
   }
 };
 
-// Employee changes their password
 export const changeEmployeePasswordController: RequestHandler = async (
   req,
   res,
@@ -122,8 +135,8 @@ export const changeEmployeePasswordController: RequestHandler = async (
     if (!user || user.accountType !== "employee") {
       throw new AppError(
         "Employee authentication required.",
-        401,
-        "UNAUTHENTICATED",
+        HTTP_STATUS.UNAUTHORIZED,
+        ERROR_CODES.UNAUTHENTICATED,
       );
     }
 
@@ -132,7 +145,7 @@ export const changeEmployeePasswordController: RequestHandler = async (
       req.body,
     );
 
-    res.status(200).json({
+    res.status(HTTP_STATUS.OK).json({
       success: true,
       data: result,
     });
@@ -141,7 +154,6 @@ export const changeEmployeePasswordController: RequestHandler = async (
   }
 };
 
-// Employee submits a forgotten-password request
 export const forgotEmployeePasswordController: RequestHandler = async (
   req,
   res,
@@ -150,7 +162,7 @@ export const forgotEmployeePasswordController: RequestHandler = async (
   try {
     const result = await requestEmployeePasswordReset(req.body);
 
-    res.status(200).json({
+    res.status(HTTP_STATUS.OK).json({
       success: true,
       data: result,
     });
@@ -159,7 +171,6 @@ export const forgotEmployeePasswordController: RequestHandler = async (
   }
 };
 
-// Admin views pending reset requests
 export const listPasswordResetRequestsController: RequestHandler = async (
   _req,
   res,
@@ -168,7 +179,7 @@ export const listPasswordResetRequestsController: RequestHandler = async (
   try {
     const requests = await listPasswordResetRequests();
 
-    res.status(200).json({
+    res.status(HTTP_STATUS.OK).json({
       success: true,
       data: {
         requests,
@@ -180,7 +191,6 @@ export const listPasswordResetRequestsController: RequestHandler = async (
   }
 };
 
-// Admin resets an employee password
 export const adminResetEmployeePasswordController: RequestHandler = async (
   req,
   res,
@@ -193,8 +203,8 @@ export const adminResetEmployeePasswordController: RequestHandler = async (
     if (!user || user.accountType !== "admin") {
       throw new AppError(
         "Admin authentication required.",
-        401,
-        "UNAUTHENTICATED",
+        HTTP_STATUS.UNAUTHORIZED,
+        ERROR_CODES.UNAUTHENTICATED,
       );
     }
 
@@ -204,7 +214,7 @@ export const adminResetEmployeePasswordController: RequestHandler = async (
       req.body.temporaryPassword,
     );
 
-    res.status(200).json({
+    res.status(HTTP_STATUS.OK).json({
       success: true,
       data: result,
     });

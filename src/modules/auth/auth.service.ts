@@ -3,71 +3,77 @@ import argon2 from "argon2";
 import jwt from "jsonwebtoken";
 
 import { AdminModel } from "./admin.model.js";
-import type { LoginInput } from "./auth.schema.js";
-import { AppError } from "../../common/errors/app-error.js";
-import { env } from "../../config/env.js";
-import { APP_NAME } from "../../constants/app.constants.js";
-
-import { EmployeeModel } from "../employees/employee.model.js";
-import type { EmployeeLoginInput } from "./auth.schema.js";
-
-import { PasswordResetRequestModel } from "./password-reset-request.model.js";
-
 import type {
+  LoginInput,
+  EmployeeLoginInput,
   ChangeEmployeePasswordInput,
   ForgotEmployeePasswordInput,
 } from "./auth.schema.js";
 
+import { AppError } from "../../common/errors/app-error.js";
+import { ERROR_CODES } from "../../common/errors/error-codes.js";
+import { ERROR_MESSAGES } from "../../common/errors/error-messages.js";
+import { HTTP_STATUS } from "../../common/errors/error-status.js";
+
+import { env } from "../../config/env.js";
+
+import { APP_NAME } from "../../constants/app.constants.js";
+import { AUTH_TOKEN } from "../../constants/auth.constants.js";
+import { RESPONSE_MESSAGES } from "../../constants/response.constants.js";
+
+import { EmployeeModel } from "../employees/employee.model.js";
+import { PasswordResetRequestModel } from "./password-reset-request.model.js";
+
 export async function loginAdmin(input: LoginInput) {
   const admin = await AdminModel.findOne({
-    email: input.email
+    email: input.email,
   }).select("+passwordHash");
 
   if (!admin || !admin.isActive) {
     throw new AppError(
-      "Invalid email or password.",
-      401,
-      "INVALID_CREDENTIALS"
+      ERROR_MESSAGES.INVALID_CREDENTIALS,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.INVALID_CREDENTIALS,
     );
   }
 
   const passwordMatches = await argon2.verify(
     admin.passwordHash,
-    input.password
+    input.password,
   );
 
   if (!passwordMatches) {
     throw new AppError(
-      "Invalid email or password.",
-      401,
-      "INVALID_CREDENTIALS"
+      ERROR_MESSAGES.INVALID_CREDENTIALS,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.INVALID_CREDENTIALS,
     );
   }
 
   const accessToken = jwt.sign(
     {
       accountType: "admin",
-      role: admin.role
+      role: admin.role,
     },
     env.JWT_SECRET,
     {
       subject: admin.id,
       issuer: APP_NAME,
       audience: APP_NAME,
-      expiresIn: "15m"
-    }
+      expiresIn: AUTH_TOKEN.ACCESS_TOKEN_EXPIRES_IN,
+    },
   );
 
   return {
     accessToken,
-    tokenType: "Bearer",
-    expiresIn: 1800,
+    tokenType: AUTH_TOKEN.TYPE,
+    expiresIn: AUTH_TOKEN.ACCESS_TOKEN_EXPIRES_IN_SECONDS,
     admin: {
       id: admin.id,
       fullName: admin.fullName,
       email: admin.email,
-      role: admin.role
-    }
+      role: admin.role,
+    },
   };
 }
 
@@ -78,9 +84,9 @@ export async function loginEmployee(input: EmployeeLoginInput) {
 
   if (!employee || !employee.isActive || !employee.passwordHash) {
     throw new AppError(
-      "Invalid phone number or password.",
-      401,
-      "INVALID_CREDENTIALS",
+      ERROR_MESSAGES.INVALID_CREDENTIALS,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.INVALID_CREDENTIALS,
     );
   }
 
@@ -91,31 +97,31 @@ export async function loginEmployee(input: EmployeeLoginInput) {
 
   if (!passwordMatches) {
     throw new AppError(
-      "Invalid phone number or password.",
-      401,
-      "INVALID_CREDENTIALS",
+      ERROR_MESSAGES.INVALID_CREDENTIALS,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.INVALID_CREDENTIALS,
     );
   }
 
   const accessToken = jwt.sign(
-  {
-    accountType: "employee",
-    role: "employee",
-    tokenVersion: employee.tokenVersion ?? 0,
-  },
-  env.JWT_SECRET,
-  {
-    subject: employee.id,
-    issuer: APP_NAME,
-    audience: APP_NAME,
-    expiresIn: "30m",
-  },
-);
+    {
+      accountType: "employee",
+      role: "employee",
+      tokenVersion: employee.tokenVersion ?? 0,
+    },
+    env.JWT_SECRET,
+    {
+      subject: employee.id,
+      issuer: APP_NAME,
+      audience: APP_NAME,
+      expiresIn: AUTH_TOKEN.ACCESS_TOKEN_EXPIRES_IN,
+    },
+  );
 
   return {
     accessToken,
-    tokenType: "Bearer",
-    expiresIn: 1800,
+    tokenType: AUTH_TOKEN.TYPE,
+    expiresIn: AUTH_TOKEN.ACCESS_TOKEN_EXPIRES_IN_SECONDS,
     employee: {
       id: employee.id,
       employeeCode: employee.employeeCode,
@@ -147,9 +153,9 @@ export async function changeEmployeePassword(
 
   if (!employee || !employee.isActive || !employee.passwordHash) {
     throw new AppError(
-      "Employee account not found or unavailable.",
-      404,
-      "EMPLOYEE_NOT_FOUND",
+      ERROR_MESSAGES.EMPLOYEE_NOT_FOUND,
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.EMPLOYEE_NOT_FOUND,
     );
   }
 
@@ -160,19 +166,22 @@ export async function changeEmployeePassword(
 
   if (!currentPasswordMatches) {
     throw new AppError(
-      "Current password is incorrect.",
-      400,
-      "INCORRECT_CURRENT_PASSWORD",
+      ERROR_MESSAGES.INCORRECT_CURRENT_PASSWORD,
+      HTTP_STATUS.BAD_REQUEST,
+      ERROR_CODES.INCORRECT_CURRENT_PASSWORD,
     );
   }
 
-  if (
-    await argon2.verify(employee.passwordHash, input.newPassword)
-  ) {
+  const passwordUnchanged = await argon2.verify(
+    employee.passwordHash,
+    input.newPassword,
+  );
+
+  if (passwordUnchanged) {
     throw new AppError(
-      "New password must be different from the current password.",
-      400,
-      "PASSWORD_UNCHANGED",
+      ERROR_MESSAGES.PASSWORD_UNCHANGED,
+      HTTP_STATUS.BAD_REQUEST,
+      ERROR_CODES.PASSWORD_UNCHANGED,
     );
   }
 
@@ -196,14 +205,14 @@ export async function changeEmployeePassword(
 
   if (result.modifiedCount !== 1) {
     throw new AppError(
-      "Password could not be updated. Please try again.",
-      409,
-      "PASSWORD_UPDATE_CONFLICT",
+      ERROR_MESSAGES.PASSWORD_UPDATE_CONFLICT,
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.PASSWORD_UPDATE_CONFLICT,
     );
   }
 
   return {
-    message: "Password changed successfully. Please log in again.",
+    message: RESPONSE_MESSAGES.PASSWORD_CHANGED,
   };
 }
 
@@ -211,8 +220,7 @@ export async function requestEmployeePasswordReset(
   input: ForgotEmployeePasswordInput,
 ) {
   const genericResponse = {
-    message:
-      "If an employee account exists for this phone number, a password reset request has been submitted.",
+    message: RESPONSE_MESSAGES.PASSWORD_RESET_REQUEST_SUBMITTED,
   };
 
   const employee = await EmployeeModel.findOne({
@@ -291,7 +299,6 @@ export async function listPasswordResetRequests() {
     .lean();
 }
 
-
 export async function adminResetEmployeePassword(
   requestId: string,
   adminId: string,
@@ -314,9 +321,9 @@ export async function adminResetEmployeePassword(
 
   if (!request) {
     throw new AppError(
-      "Pending password reset request not found.",
-      404,
-      "RESET_REQUEST_NOT_FOUND",
+      ERROR_MESSAGES.RESET_REQUEST_NOT_FOUND,
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.RESET_REQUEST_NOT_FOUND,
     );
   }
 
@@ -347,9 +354,9 @@ export async function adminResetEmployeePassword(
 
     if (!employee) {
       throw new AppError(
-        "Employee account not found or inactive.",
-        404,
-        "EMPLOYEE_NOT_FOUND",
+        ERROR_MESSAGES.EMPLOYEE_NOT_FOUND,
+        HTTP_STATUS.NOT_FOUND,
+        ERROR_CODES.EMPLOYEE_NOT_FOUND,
       );
     }
 
@@ -371,15 +378,14 @@ export async function adminResetEmployeePassword(
 
     if (resolvedRequest.modifiedCount !== 1) {
       throw new AppError(
-        "Password was updated, but the reset request could not be finalized. Admin intervention is required.",
-        500,
-        "RESET_REQUEST_FINALIZATION_FAILED",
+        ERROR_MESSAGES.RESET_REQUEST_FINALIZATION_FAILED,
+        HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        ERROR_CODES.RESET_REQUEST_FINALIZATION_FAILED,
       );
     }
 
     return {
-      message:
-        "Temporary password created successfully. The employee must change it after logging in.",
+      message: RESPONSE_MESSAGES.TEMPORARY_PASSWORD_CREATED,
     };
   } catch (error) {
     // Only return to pending if the employee's password

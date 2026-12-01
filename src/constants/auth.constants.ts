@@ -1,0 +1,6 @@
+export const AUTH_TOKEN = {
+  TYPE: "Bearer",
+  AUTHORIZATION_PREFIX: "Bearer ",
+  ACCESS_TOKEN_EXPIRES_IN: "30m",
+  ACCESS_TOKEN_EXPIRES_IN_SECONDS: 1800,
+} as const;

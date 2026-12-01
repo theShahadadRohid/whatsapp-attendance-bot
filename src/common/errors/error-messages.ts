@@ -25,6 +25,16 @@ export const ERROR_MESSAGES = {
   PERMISSION_DENIED: "You do not have permission to perform this action.",
   ROLE_NOT_ALLOWED: "Your account role does not allow this action.",
 
+
+  // Password management
+  INCORRECT_CURRENT_PASSWORD: "The current password is incorrect.",
+  PASSWORD_UNCHANGED: "The new password must be different from the current password.",
+  PASSWORD_UPDATE_CONFLICT: "The password could not be updated. Please try again.",
+  RESET_REQUEST_NOT_FOUND: "The pending password reset request was not found.",
+  RESET_REQUEST_FINALIZATION_FAILED:
+    "The password was updated, but the reset request could not be finalized. Admin intervention is required.",
+
+
   // Organizations
   ORGANIZATION_NOT_FOUND: "The organization was not found.",
   ORGANIZATION_ALREADY_EXISTS: "An organization with these details already exists.",
