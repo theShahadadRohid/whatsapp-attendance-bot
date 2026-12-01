@@ -1,6 +1,8 @@
 
 import type { Request } from "express";
+
 import type { AdminRole } from "./admin.model.js";
+import type { OrganizationMemberRole } from "../organizations/members/organization-membership.model.js";
 
 export interface AuthenticatedAdmin {
   accountType: "admin";
@@ -18,6 +20,14 @@ export type AuthenticatedUser =
   | AuthenticatedAdmin
   | AuthenticatedEmployee;
 
+export interface AuthenticatedOrganizationContext {
+  organizationId: string;
+  membershipId: string;
+  role: OrganizationMemberRole;
+  permissions: string[];
+}
+
 export type AuthenticatedRequest = Request & {
   auth?: AuthenticatedUser;
+  organization?: AuthenticatedOrganizationContext;
 };
