@@ -1,3 +1,4 @@
+
 import { Schema, model, type InferSchemaType } from "mongoose";
 import { EMPLOYMENT_TYPES } from "./employee.types.js";
 
@@ -18,6 +19,7 @@ const homeLocationSchema = new Schema(
   },
   {
     _id: false,
+    versionKey: false,
   },
 );
 
@@ -25,7 +27,7 @@ const employeeSchema = new Schema(
   {
     organizationId: {
       type: Schema.Types.ObjectId,
-      ref: "PlatformOrganization",
+      ref: "Organization",
       required: true,
     },
 
@@ -128,11 +130,17 @@ employeeSchema.index(
   },
 );
 
-employeeSchema.index({
-  organizationId: 1,
-  isActive: 1,
-  fullName: 1,
-});
+// Organization-scoped employee listing.
+employeeSchema.index(
+  {
+    organizationId: 1,
+    isActive: 1,
+    fullName: 1,
+  },
+  {
+    name: "organization_employee_listing",
+  },
+);
 
 export type Employee = InferSchemaType<typeof employeeSchema>;
 

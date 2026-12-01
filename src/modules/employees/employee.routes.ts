@@ -1,6 +1,9 @@
-import { Router } from "express";
+
+import { Router, type RequestHandler } from "express";
+
 import { requireAuth } from "../../common/middleware/auth.middleware.js";
 import { validateBody } from "../../common/middleware/validate.middleware.js";
+
 import {
   createEmployeeController,
   deactivateEmployeeController,
@@ -15,85 +18,61 @@ import {
   updateEmployeeSchema,
 } from "./employee.schema.js";
 
-const employeeRouter = Router();
+const employeeRouter = Router({
+  mergeParams: true,
+});
 
-// All employee routes require admin authentication.
-employeeRouter.use(requireAuth);
+const validateOrganizationId: RequestHandler = (req, _res, next) => {
+  const result = employeeIdSchema.safeParse(req.params.organizationId);
 
-// Create employee.
+  if (!result.success) {
+    next(result.error);
+    return;
+  }
+
+  next();
+};
+
+const validateEmployeeId: RequestHandler = (req, _res, next) => {
+  const result = employeeIdSchema.safeParse(req.params.id);
+
+  if (!result.success) {
+    next(result.error);
+    return;
+  }
+
+  next();
+};
+
+// All employee management routes require admin authentication
+// and a valid organization ID.
+employeeRouter.use(requireAuth, validateOrganizationId);
+
 employeeRouter.post(
   "/",
   validateBody(createEmployeeSchema),
   createEmployeeController,
 );
 
-// List employees.
 employeeRouter.get("/", listEmployeesController);
 
-// Get employee by ID.
 employeeRouter.get(
   "/:id",
-  (req, _res, next) => {
-    const result = employeeIdSchema.safeParse(req.params.id);
-
-    if (!result.success) {
-      next(result.error);
-      return;
-    }
-
-    next();
-  },
+  validateEmployeeId,
   getEmployeeController,
 );
 
-// Update employee.
 employeeRouter.patch(
   "/:id",
-  (req, _res, next) => {
-    const result = employeeIdSchema.safeParse(req.params.id);
-
-    if (!result.success) {
-      next(result.error);
-      return;
-    }
-
-    next();
-  },
+  validateEmployeeId,
   validateBody(updateEmployeeSchema),
   updateEmployeeController,
 );
 
-// Deactivate employee.
 employeeRouter.patch(
   "/:id/deactivate",
-  (req, _res, next) => {
-    const result = employeeIdSchema.safeParse(req.params.id);
-
-    if (!result.success) {
-      next(result.error);
-      return;
-    }
-
-    next();
-  },
+  validateEmployeeId,
   deactivateEmployeeController,
 );
-
-// // Create employee login account.
-// employeeRouter.post(
-//   "/:id/account",
-//   (req, _res, next) => {
-//     const result = employeeIdSchema.safeParse(req.params.id);
-
-//     if (!result.success) {
-//       next(result.error);
-//       return;
-//     }
-
-//     next();
-//   },
-//   validateBody(createEmployeeAccountSchema),
-//   createEmployeeAccountController,
-// );
 
 export { employeeRouter };

@@ -15,17 +15,24 @@ import { organizationMembershipRouter } from "./modules/organizations/members/or
 
 export const apiRouter = Router();
 
-// Platform routes
+// Platform routes.
 apiRouter.use("/platform/auth", platformAuthRouter);
 apiRouter.use("/platform/users", platformUsersRouter);
 apiRouter.use("/platform/organizations", platformOrganizationsRouter);
 
-// Organization membership routes
+// Organization-scoped employee management.
+apiRouter.use(
+  "/organizations/:organizationId/employees",
+  employeeRouter,
+);
+
+// Organization membership management.
 apiRouter.use("/organizations", organizationMembershipRouter);
 
-// Organization application routes
+// Organization application routes.
 apiRouter.use("/auth", authRouter);
-apiRouter.use("/employees", employeeRouter);
 apiRouter.use("/schedules", scheduleRouter);
 apiRouter.use("/attendance", attendanceRouter);
+
+// Employee self-service attendance routes.
 apiRouter.use("/employee/attendance", employeeAttendanceRouter);
