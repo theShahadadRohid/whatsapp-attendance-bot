@@ -2,11 +2,12 @@ import mongoose, { Types } from "mongoose";
 import {
   type Coordinates,
   validateLocationWithinRadius,
-  validateOfficeLocation,
 } from "../locations/location.service.js";
 import { AppError } from "../../common/errors/app-error";
 import { APP_TIME_ZONE } from "../../constants/app.constants";
 import { EmployeeModel } from "../employees/employee.model";
+import { OrganizationMembershipModel } from "../organizations/members/organization-membership.model.js";
+import { PlatformOrganizationModel } from "../platform/organizations/platform-organization.model.js";
 import {
   CompanyHoliday,
   CompanySchedule,
@@ -98,7 +99,10 @@ function isValidObjectId(id: string): boolean {
   return mongoose.isValidObjectId(id);
 }
 
-async function getActiveEmployee(employeeId: string) {
+async function getActiveEmployee(
+  employeeId: string,
+  organizationId?: string,
+) {
   if (!isValidObjectId(employeeId)) {
     throw new AppError(
       "Invalid employee ID.",
@@ -110,27 +114,75 @@ async function getActiveEmployee(employeeId: string) {
   const employee = await EmployeeModel.findOne({
     _id: employeeId,
     isActive: true,
+    ...(organizationId && { organizationId }),
   });
 
   if (!employee) {
     throw new AppError(
-      "Active employee not found.",
+      "Active employee not found in this organization.",
       404,
       "EMPLOYEE_NOT_FOUND",
+    );
+  }
+
+  if (!employee.organizationId) {
+    throw new AppError(
+      "Employee organization has not been configured.",
+      409,
+      "EMPLOYEE_ORGANIZATION_NOT_CONFIGURED",
+    );
+  }
+
+  const membership = await OrganizationMembershipModel.exists({
+    organizationId: employee.organizationId,
+    memberType: "employee",
+    memberId: employee._id,
+    status: "active",
+  });
+
+  if (!membership) {
+    throw new AppError(
+      "Employee does not have an active organization membership.",
+      403,
+      "EMPLOYEE_MEMBERSHIP_INACTIVE",
     );
   }
 
   return employee;
 }
 
-async function getCompanyRules() {
-  const schedule = await CompanySchedule.findOne({ key: "company" });
+async function getCompanyRules(organizationId: string) {
+  if (!isValidObjectId(organizationId)) {
+    throw new AppError(
+      "Invalid organization ID.",
+      400,
+      "INVALID_ORGANIZATION_ID",
+    );
+  }
+
+  const organization = await PlatformOrganizationModel.findOne({
+    _id: organizationId,
+    status: "active",
+  }).select("_id settings");
+
+  if (!organization) {
+    throw new AppError(
+      "Active organization not found.",
+      404,
+      "ORGANIZATION_NOT_FOUND",
+    );
+  }
+
+  const schedule = await CompanySchedule.findOne({
+    organizationId: organization._id,
+    key: "company",
+  });
 
   if (!schedule) {
     throw new AppError(
-      "Company schedule has not been configured.",
-      500,
-      "COMPANY_SCHEDULE_NOT_FOUND",
+      "Organization schedule has not been configured.",
+      503,
+      "ORGANIZATION_SCHEDULE_NOT_FOUND",
     );
   }
 
@@ -138,6 +190,7 @@ async function getCompanyRules() {
 }
 
 async function ensureWorkingDay(
+  organizationId: string,
   date: string,
   dayOfWeek: number,
   workingDays: number[],
@@ -150,7 +203,7 @@ async function ensureWorkingDay(
     );
   }
 
-  const holiday = await CompanyHoliday.findOne({ date });
+  const holiday = await CompanyHoliday.findOne({ organizationId, date });
 
   if (holiday) {
     throw new AppError(
@@ -165,12 +218,13 @@ async function ensureWorkingDay(
  * Employee check-in.
  */
 export async function checkInEmployee(
+  organizationId: string,
   employeeId: string,
   input: CheckInPayload,
   now = new Date(),
 ) {
-  const employee = await getActiveEmployee(employeeId);
-  const schedule = await getCompanyRules();
+  const employee = await getActiveEmployee(employeeId, organizationId);
+  const schedule = await getCompanyRules(organizationId);
 
   const timeZone = schedule.timeZone || APP_TIME_ZONE;
   const local = getLocalDateTime(now, timeZone);
@@ -178,12 +232,14 @@ export async function checkInEmployee(
   const weekday = new Date(`${local.date}T00:00:00.000Z`).getUTCDay();
 
   await ensureWorkingDay(
+    organizationId,
     local.date,
     weekday,
     schedule.workingDays,
   );
 
   const existingAttendance = await Attendance.findOne({
+    organizationId: employee.organizationId,
     employee: employee._id,
     date: local.date,
   });
@@ -221,6 +277,7 @@ export async function checkInEmployee(
   }
 
   const attendanceData = {
+  organizationId: employee.organizationId,
   employee: employee._id,
   date: local.date,
   timeZone,
@@ -256,17 +313,19 @@ export async function checkInEmployee(
  * Employee checkout.
  */
 export async function checkOutEmployee(
+  organizationId: string,
   employeeId: string,
   input: CheckOutPayload,
   now = new Date(),
 ) {
-  const employee = await getActiveEmployee(employeeId);
-  const schedule = await getCompanyRules();
+  const employee = await getActiveEmployee(employeeId, organizationId);
+  const schedule = await getCompanyRules(organizationId);
 
   const timeZone = schedule.timeZone || APP_TIME_ZONE;
   const local = getLocalDateTime(now, timeZone);
 
   const attendance = await Attendance.findOne({
+    organizationId: employee.organizationId,
     employee: employee._id,
     date: local.date,
   });
@@ -352,6 +411,7 @@ function isValidCalendarDate(date: string): boolean {
  * Employees without check-ins are marked absent.
  */
 export async function processDailyAttendance(
+  organizationId: string,
   targetDate: string,
   processedAt = new Date(),
 ) {
@@ -363,7 +423,7 @@ export async function processDailyAttendance(
     );
   }
 
-  const schedule = await getCompanyRules();
+  const schedule = await getCompanyRules(organizationId);
   const timeZone = schedule.timeZone || APP_TIME_ZONE;
 
   const processedLocal = getLocalDateTime(processedAt, timeZone);
@@ -393,7 +453,7 @@ if (!workingDays.includes(weekday)) {
     };
   }
 
-  const holiday = await CompanyHoliday.findOne({ date: targetDate });
+  const holiday = await CompanyHoliday.findOne({ organizationId, date: targetDate });
 
   if (holiday) {
     return {
@@ -405,7 +465,10 @@ if (!workingDays.includes(weekday)) {
     };
   }
 
-  const employees = await EmployeeModel.find({ isActive: true }).select("_id");
+  const employees = await EmployeeModel.find({
+    organizationId,
+    isActive: true,
+  }).select("_id");
 
   let autoCheckedOut = 0;
   let markedAbsent = 0;
@@ -418,6 +481,7 @@ if (!workingDays.includes(weekday)) {
 
   for (const employee of employees) {
     const existing = await Attendance.findOne({
+      organizationId: new Types.ObjectId(organizationId),
       employee: employee._id,
       date: targetDate,
     });
@@ -441,6 +505,7 @@ if (!workingDays.includes(weekday)) {
     if (!existing && schedule.absence.autoMarkAbsent) {
       try {
         await Attendance.create({
+          organizationId: new Types.ObjectId(organizationId),
           employee: employee._id,
           date: targetDate,
           timeZone,
@@ -471,6 +536,7 @@ if (!workingDays.includes(weekday)) {
  * Marks an automatically checked-out record as reviewed.
  */
 export async function reviewAttendance(
+  organizationId: string,
   attendanceId: string,
   adminId: string,
 ) {
@@ -482,7 +548,10 @@ export async function reviewAttendance(
     );
   }
 
-  const attendance = await Attendance.findById(attendanceId);
+  const attendance = await Attendance.findOne({
+    _id: attendanceId,
+    organizationId,
+  });
 
   if (!attendance) {
     throw new AppError(
@@ -534,8 +603,11 @@ function escapeRegex(value: string): string {
  * Returns the daily attendance summary and employees
  * who do not have an attendance record for that date.
  */
-export async function getAttendanceDashboard(date?: string) {
-  const schedule = await getCompanyRules();
+export async function getAttendanceDashboard(
+  organizationId: string,
+  date?: string,
+) {
+  const schedule = await getCompanyRules(organizationId);
   const timeZone = schedule.timeZone || APP_TIME_ZONE;
 
   const targetDate = date ?? getLocalDateTime(new Date(), timeZone).date;
@@ -543,11 +615,11 @@ export async function getAttendanceDashboard(date?: string) {
   validateDashboardDate(targetDate);
 
   const [employees, records] = await Promise.all([
-    EmployeeModel.find({ isActive: true })
+    EmployeeModel.find({ organizationId, isActive: true })
       .select("_id employeeCode fullName phoneNumber employmentType department")
       .sort({ fullName: 1 }),
 
-    Attendance.find({ date: targetDate }).select("employee status")
+    Attendance.find({ organizationId, date: targetDate }).select("employee status")
   ]);
 
   const activeEmployeeIds = new Set(
@@ -583,9 +655,10 @@ const recordedEmployeeIds = new Set(
  * Returns paginated attendance records with optional filters.
  */
 export async function listAttendanceRecords(
+  organizationId: string,
   options: AttendanceListOptions = {},
 ) {
-  const schedule = await getCompanyRules();
+  const schedule = await getCompanyRules(organizationId);
   const timeZone = schedule.timeZone || APP_TIME_ZONE;
 
   const targetDate =
@@ -626,10 +699,12 @@ export async function listAttendanceRecords(
   }
 
   const filter: {
+    organizationId: Types.ObjectId;
     date: string;
     status?: (typeof allowedStatuses)[number];
     employee?: { $in: Types.ObjectId[] };
   } = {
+    organizationId: new Types.ObjectId(organizationId),
     date: targetDate,
   };
 
@@ -641,6 +716,7 @@ export async function listAttendanceRecords(
     const searchRegex = new RegExp(escapeRegex(options.search.trim()), "i");
 
     const matchingEmployees = await EmployeeModel.find({
+      organizationId,
       isActive: true,
       $or: [
         { employeeCode: searchRegex },
@@ -702,6 +778,7 @@ interface EmployeeAttendanceHistoryOptions {
  * Inactive employees' historical records are also supported.
  */
 export async function getEmployeeAttendanceHistory(
+  organizationId: string,
   employeeId: string,
   options: EmployeeAttendanceHistoryOptions = {},
 ) {
@@ -713,7 +790,10 @@ export async function getEmployeeAttendanceHistory(
     );
   }
 
-  const employee = await EmployeeModel.findById(employeeId).select(
+  const employee = await EmployeeModel.findOne({
+    _id: employeeId,
+    organizationId,
+  }).select(
     "_id employeeCode fullName phoneNumber employmentType department isActive",
   );
 
@@ -759,12 +839,14 @@ export async function getEmployeeAttendanceHistory(
   }
 
   const attendanceFilter: {
+    organizationId: Types.ObjectId;
     employee: Types.ObjectId;
     date?: {
       $gte?: string;
       $lte?: string;
     };
   } = {
+    organizationId: new Types.ObjectId(organizationId),
     employee: employee._id,
   };
 
@@ -801,6 +883,17 @@ export async function getEmployeeAttendanceHistory(
 }
 
 
+export async function getMyEmployeeAttendanceHistory(
+  employeeId: string,
+  options: EmployeeAttendanceHistoryOptions = {},
+) {
+  const employee = await getActiveEmployee(employeeId);
+  return getEmployeeAttendanceHistory(
+    employee.organizationId.toString(),
+    employeeId,
+    options,
+  );
+}
 
 interface AttendanceReviewOptions {
   date?: string;
@@ -812,6 +905,7 @@ interface AttendanceReviewOptions {
  * Returns paginated attendance records requiring manager review.
  */
 export async function getAttendanceReviewQueue(
+  organizationId: string,
   options: AttendanceReviewOptions = {},
 ) {
   if (options.date) {
@@ -836,9 +930,11 @@ export async function getAttendanceReviewQueue(
   }
 
   const filter: {
+    organizationId: Types.ObjectId;
     needsReview: boolean;
     date?: string;
   } = {
+    organizationId: new Types.ObjectId(organizationId),
     needsReview: true,
   };
 
@@ -880,6 +976,7 @@ export async function getAttendanceReviewQueue(
  * All corrections are recorded with the manager's ID and reason.
  */
 export async function correctAttendance(
+  organizationId: string,
   attendanceId: string,
   adminId: string,
   input: CorrectAttendancePayload,
@@ -892,7 +989,10 @@ export async function correctAttendance(
     );
   }
 
-  const attendance = await Attendance.findById(attendanceId);
+  const attendance = await Attendance.findOne({
+    _id: attendanceId,
+    organizationId,
+  });
 
   if (!attendance) {
     throw new AppError(
@@ -902,7 +1002,7 @@ export async function correctAttendance(
     );
   }
 
-  const schedule = await getCompanyRules();
+  const schedule = await getCompanyRules(organizationId);
   const timeZone = attendance.timeZone || schedule.timeZone || APP_TIME_ZONE;
 
   // Use the supplied corrected check-in, or retain the existing one.
@@ -1023,9 +1123,40 @@ async function validateEmployeeWorkLocation(
   }
 
   const employee = await getActiveEmployee(employeeId);
+  const organization = await PlatformOrganizationModel.findOne({
+    _id: employee.organizationId,
+    status: "active",
+  }).select("settings");
+
+  if (!organization) {
+    throw new AppError(
+      "Your organization is not active.",
+      403,
+      "ORGANIZATION_INACTIVE",
+    );
+  }
 
   if (employee.employmentType === "office") {
-    return validateOfficeLocation(employeeLocation);
+    const officeLocation = organization.settings?.officeLocation;
+
+    if (!officeLocation) {
+      throw new AppError(
+        "Your organization's office location has not been configured.",
+        503,
+        "OFFICE_LOCATION_NOT_CONFIGURED",
+      );
+    }
+
+    return validateLocationWithinRadius(
+      employeeLocation,
+      {
+        latitude: officeLocation.latitude,
+        longitude: officeLocation.longitude,
+      },
+      organization.settings.officeRadiusMeters,
+      "Sorry, you are not within the office location.",
+      "OUTSIDE_OFFICE_LOCATION",
+    );
   }
 
   if (employee.employmentType === "remote") {
@@ -1066,7 +1197,13 @@ export async function checkInEmployeeFromOffice(
 ) {
   await validateEmployeeWorkLocation(employeeId, input.location);
 
-  return checkInEmployee(employeeId, input, now);
+  const employee = await getActiveEmployee(employeeId);
+  return checkInEmployee(
+    employee.organizationId.toString(),
+    employeeId,
+    input,
+    now,
+  );
 }
 
 /**
@@ -1101,7 +1238,13 @@ export async function checkOutEmployeeFromOffice(
     }
   }
 
-  return checkOutEmployee(employeeId, input, now);
+  const employee = await getActiveEmployee(employeeId);
+  return checkOutEmployee(
+    employee.organizationId.toString(),
+    employeeId,
+    input,
+    now,
+  );
 }
 
 
@@ -1110,12 +1253,14 @@ export async function getEmployeeTodayAttendance(
   now = new Date(),
 ) {
   const employee = await getActiveEmployee(employeeId);
-  const schedule = await getCompanyRules();
+  const organizationId = employee.organizationId.toString();
+  const schedule = await getCompanyRules(organizationId);
   const timeZone = schedule.timeZone || APP_TIME_ZONE;
 
   const today = getLocalDateTime(now, timeZone);
 
   const attendance = await Attendance.findOne({
+    organizationId: employee.organizationId,
     employee: employee._id,
     date: today.date,
   });

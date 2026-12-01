@@ -1,100 +1,127 @@
-
 import { Router, type RequestHandler } from "express";
-import { AppError } from "../../common/errors/app-error.js";
+
 import { requireAuth } from "../../common/middleware/auth.middleware.js";
+import { requireOrganizationAccess } from "../../common/middleware/organization.middleware.js";
+import { requireOrganizationPermission } from "../../common/middleware/permission.middleware.js";
 import { validateBody } from "../../common/middleware/validate.middleware.js";
-import type { AuthenticatedRequest } from "../auth/auth.types.js";
+
+import {
+  attendanceIdSchema,
+  checkInSchema,
+  checkOutSchema,
+  correctAttendanceSchema,
+  employeeAttendanceIdSchema,
+} from "./attendance.schema.js";
+
 import {
   checkIn,
   checkOut,
-  getDashboard,
+  correctAttendanceRecord,
   getAttendanceList,
-  processDaily,
-  reviewAutoCheckout,
+  getDashboard,
   getEmployeeHistory,
   getReviewQueue,
-} from "./attendance.controller.js";
-import {
-  checkInSchema,
-  checkOutSchema,
-} from "./attendance.schema.js";
-
-import {
-  correctAttendanceRecord,
-  // Keep all your existing controller imports.
+  processDaily,
+  reviewAutoCheckout,
 } from "./attendance.controller.js";
 
-import {
-  correctAttendanceSchema,
-  // Keep your existing schema imports.
-} from "./attendance.schema.js";
+export const attendanceRouter = Router({
+  mergeParams: true,
+});
 
-export const attendanceRouter = Router();
+const validateAttendanceId: RequestHandler = (req, _res, next) => {
+  const result = attendanceIdSchema.safeParse({ id: req.params.id });
 
-const requireAttendanceManager: RequestHandler = (
-  req,
-  _res,
-  next,
-) => {
-  const authenticatedRequest = req as AuthenticatedRequest;
-  const role = authenticatedRequest.auth?.role;
-
-  if (!role) {
-    return next(
-      new AppError("Authentication required.", 401, "UNAUTHORIZED"),
-    );
-  }
-
-  if (role !== "manager" && role !== "super_admin") {
-    return next(
-      new AppError(
-        "You do not have permission to manage attendance.",
-        403,
-        "FORBIDDEN",
-      ),
-    );
+  if (!result.success) {
+    next(result.error);
+    return;
   }
 
   next();
 };
 
-attendanceRouter.use(requireAuth, requireAttendanceManager);
+const validateEmployeeId: RequestHandler = (req, _res, next) => {
+  const result = employeeAttendanceIdSchema.safeParse({
+    employeeId: req.params.employeeId,
+  });
 
-// Dashboard
-attendanceRouter.get("/dashboard", getDashboard);
+  if (!result.success) {
+    next(result.error);
+    return;
+  }
 
-// Attendance records
-attendanceRouter.get("/records", getAttendanceList);
+  next();
+};
 
-// Employee check-in/check-out
+attendanceRouter.use(
+  requireAuth,
+  requireOrganizationAccess,
+);
+
+// Dashboard and attendance records.
+attendanceRouter.get(
+  "/dashboard",
+  requireOrganizationPermission("organization.dashboard.view"),
+  getDashboard,
+);
+
+attendanceRouter.get(
+  "/records",
+  requireOrganizationPermission("attendance.view"),
+  getAttendanceList,
+);
+
+// Admin-managed employee attendance.
 attendanceRouter.post(
   "/employees/:employeeId/check-in",
+  requireOrganizationPermission("attendance.manage"),
+  validateEmployeeId,
   validateBody(checkInSchema),
   checkIn,
 );
 
 attendanceRouter.post(
   "/employees/:employeeId/check-out",
+  requireOrganizationPermission("attendance.manage"),
+  validateEmployeeId,
   validateBody(checkOutSchema),
   checkOut,
 );
 
-// Daily processing
-attendanceRouter.post("/process/:date", processDaily);
+// Manual daily processing.
+attendanceRouter.post(
+  "/process/:date",
+  requireOrganizationPermission("attendance.manage"),
+  processDaily,
+);
 
-
-// Auto-checkout review
-attendanceRouter.patch("/:id/review", reviewAutoCheckout);
-
-attendanceRouter.get("/reviews", getReviewQueue);
-
+// Attendance review.
 attendanceRouter.get(
-  "/employees/:employeeId/history",
-  getEmployeeHistory,
+  "/reviews",
+  requireOrganizationPermission("attendance.review"),
+  getReviewQueue,
 );
 
 attendanceRouter.patch(
+  "/:id/review",
+  requireOrganizationPermission("attendance.review"),
+  validateAttendanceId,
+  reviewAutoCheckout,
+);
+
+// Employee attendance history within this organization.
+attendanceRouter.get(
+  "/employees/:employeeId/history",
+  requireOrganizationPermission("attendance.view"),
+  validateEmployeeId,
+  getEmployeeHistory,
+);
+
+// Attendance correction.
+attendanceRouter.patch(
   "/:id/correct",
+  requireOrganizationPermission("attendance.correct"),
+  validateAttendanceId,
   validateBody(correctAttendanceSchema),
   correctAttendanceRecord,
 );

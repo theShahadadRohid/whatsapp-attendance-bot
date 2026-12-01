@@ -1,4 +1,5 @@
 import type { Request, RequestHandler } from "express";
+
 import { AppError } from "../../common/errors/app-error.js";
 import type { AuthenticatedRequest } from "../auth/auth.types.js";
 
@@ -11,6 +12,7 @@ import {
   getAttendanceDashboard,
   getAttendanceReviewQueue,
   getEmployeeAttendanceHistory,
+  getMyEmployeeAttendanceHistory,
   getEmployeeTodayAttendance,
   listAttendanceRecords,
   processDailyAttendance,
@@ -22,10 +24,6 @@ import type {
   CheckOutPayload,
   CorrectAttendancePayload,
 } from "./attendance.schema.js";
-
-// --------------------------------------------------
-// AUTH HELPERS
-// --------------------------------------------------
 
 function getAdminId(req: Request): string {
   const auth = (req as AuthenticatedRequest).auth;
@@ -47,13 +45,28 @@ function getEmployeeId(req: Request): string {
   return auth.employeeId;
 }
 
+function getOrganizationId(req: Request): string {
+  const organization = (req as AuthenticatedRequest).organization;
+
+  if (!organization?.organizationId) {
+    throw new AppError(
+      "Organization access has not been verified.",
+      403,
+      "ORGANIZATION_ACCESS_DENIED",
+    );
+  }
+
+  return organization.organizationId;
+}
+
 // --------------------------------------------------
-// ADMIN ATTENDANCE
+// ORGANIZATION ADMIN ATTENDANCE
 // --------------------------------------------------
 
 export const checkIn: RequestHandler = async (req, res, next) => {
   try {
     const attendance = await checkInEmployee(
+      getOrganizationId(req),
       String(req.params.employeeId),
       req.body as CheckInPayload,
     );
@@ -70,6 +83,7 @@ export const checkIn: RequestHandler = async (req, res, next) => {
 export const checkOut: RequestHandler = async (req, res, next) => {
   try {
     const attendance = await checkOutEmployee(
+      getOrganizationId(req),
       String(req.params.employeeId),
       req.body as CheckOutPayload,
     );
@@ -85,7 +99,10 @@ export const checkOut: RequestHandler = async (req, res, next) => {
 
 export const processDaily: RequestHandler = async (req, res, next) => {
   try {
-    const result = await processDailyAttendance(String(req.params.date));
+    const result = await processDailyAttendance(
+      getOrganizationId(req),
+      String(req.params.date),
+    );
 
     res.status(200).json({
       message: "Daily attendance processing completed.",
@@ -102,11 +119,10 @@ export const reviewAutoCheckout: RequestHandler = async (
   next,
 ) => {
   try {
-    const adminId = getAdminId(req);
-
     const attendance = await reviewAttendance(
+      getOrganizationId(req),
       String(req.params.id),
-      adminId,
+      getAdminId(req),
     );
 
     res.status(200).json({
@@ -123,7 +139,10 @@ export const getDashboard: RequestHandler = async (req, res, next) => {
     const date =
       typeof req.query.date === "string" ? req.query.date : undefined;
 
-    const dashboard = await getAttendanceDashboard(date);
+    const dashboard = await getAttendanceDashboard(
+      getOrganizationId(req),
+      date,
+    );
 
     res.status(200).json({
       message: "Attendance dashboard retrieved successfully.",
@@ -140,7 +159,7 @@ export const getAttendanceList: RequestHandler = async (
   next,
 ) => {
   try {
-    const result = await listAttendanceRecords({
+    const result = await listAttendanceRecords(getOrganizationId(req), {
       ...(typeof req.query.date === "string" && { date: req.query.date }),
       ...(typeof req.query.status === "string" && {
         status: req.query.status,
@@ -168,6 +187,7 @@ export const getEmployeeHistory: RequestHandler = async (
 ) => {
   try {
     const result = await getEmployeeAttendanceHistory(
+      getOrganizationId(req),
       String(req.params.employeeId),
       {
         ...(typeof req.query.from === "string" && { from: req.query.from }),
@@ -194,7 +214,7 @@ export const getReviewQueue: RequestHandler = async (
   next,
 ) => {
   try {
-    const result = await getAttendanceReviewQueue({
+    const result = await getAttendanceReviewQueue(getOrganizationId(req), {
       ...(typeof req.query.date === "string" && { date: req.query.date }),
       ...(typeof req.query.page === "string" && { page: req.query.page }),
       ...(typeof req.query.limit === "string" && { limit: req.query.limit }),
@@ -215,11 +235,10 @@ export const correctAttendanceRecord: RequestHandler = async (
   next,
 ) => {
   try {
-    const adminId = getAdminId(req);
-
     const attendance = await correctAttendance(
+      getOrganizationId(req),
       String(req.params.id),
-      adminId,
+      getAdminId(req),
       req.body as CorrectAttendancePayload,
     );
 
@@ -234,6 +253,7 @@ export const correctAttendanceRecord: RequestHandler = async (
 
 // --------------------------------------------------
 // EMPLOYEE SELF-SERVICE ATTENDANCE
+// Organization ID is derived from the authenticated employee record.
 // --------------------------------------------------
 
 export const employeeCheckIn: RequestHandler = async (
@@ -242,10 +262,8 @@ export const employeeCheckIn: RequestHandler = async (
   next,
 ) => {
   try {
-    const employeeId = getEmployeeId(req);
-
     const attendance = await checkInEmployeeFromOffice(
-      employeeId,
+      getEmployeeId(req),
       req.body as CheckInPayload,
     );
 
@@ -264,10 +282,8 @@ export const employeeCheckOut: RequestHandler = async (
   next,
 ) => {
   try {
-    const employeeId = getEmployeeId(req);
-
     const attendance = await checkOutEmployeeFromOffice(
-      employeeId,
+      getEmployeeId(req),
       req.body as CheckOutPayload,
     );
 
@@ -286,9 +302,7 @@ export const getMyTodayAttendance: RequestHandler = async (
   next,
 ) => {
   try {
-    const employeeId = getEmployeeId(req);
-
-    const result = await getEmployeeTodayAttendance(employeeId);
+    const result = await getEmployeeTodayAttendance(getEmployeeId(req));
 
     res.status(200).json({
       message: "Today's attendance retrieved successfully.",
@@ -305,9 +319,7 @@ export const getMyAttendanceHistory: RequestHandler = async (
   next,
 ) => {
   try {
-    const employeeId = getEmployeeId(req);
-
-    const result = await getEmployeeAttendanceHistory(employeeId, {
+    const result = await getMyEmployeeAttendanceHistory(getEmployeeId(req), {
       ...(typeof req.query.from === "string" && { from: req.query.from }),
       ...(typeof req.query.to === "string" && { to: req.query.to }),
       ...(typeof req.query.page === "string" && { page: req.query.page }),

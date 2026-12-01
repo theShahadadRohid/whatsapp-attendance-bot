@@ -138,6 +138,7 @@ const attendanceSchema = new Schema<AttendanceRecord>(
 );
 
 // One attendance record per employee per organization per date.
+// Legacy records without organizationId are excluded during migration.
 attendanceSchema.index(
   {
     organizationId: 1,
@@ -146,6 +147,9 @@ attendanceSchema.index(
   },
   {
     unique: true,
+    partialFilterExpression: {
+      organizationId: { $type: "objectId" },
+    },
     name: "unique_organization_employee_attendance_date",
   },
 );
