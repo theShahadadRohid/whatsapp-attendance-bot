@@ -1,3 +1,4 @@
+
 import { Types } from "mongoose";
 
 export const WORKING_DAYS = [0, 1, 2, 3, 4] as const;
@@ -28,6 +29,7 @@ export interface AbsenceRules {
 }
 
 export interface CompanySchedule {
+  organizationId?: Types.ObjectId;
   key: "company";
   timeZone: string;
   workingDays: WorkingDay[];
@@ -35,7 +37,6 @@ export interface CompanySchedule {
   checkOut: CheckOutRules;
   absence: AbsenceRules;
   lastAttendanceProcessedDate?: string;
-  
   attendanceProcessingLockToken?: string;
   attendanceProcessingLockExpiresAt?: Date;
 }
@@ -52,6 +53,7 @@ export interface UpdateHolidayInput {
 }
 
 export interface CompanyHoliday {
+  organizationId?: Types.ObjectId;
   date: string;
   name: string;
   description?: string;

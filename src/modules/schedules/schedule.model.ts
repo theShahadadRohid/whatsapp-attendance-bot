@@ -1,5 +1,6 @@
 
 import mongoose, { Schema } from "mongoose";
+
 import type {
   CompanySchedule as CompanyScheduleType,
   CompanyHoliday as CompanyHolidayType,
@@ -95,10 +96,15 @@ const absenceRulesSchema = new Schema(
 
 const companyScheduleSchema = new Schema<CompanyScheduleType>(
   {
+    organizationId: {
+      type: Schema.Types.ObjectId,
+      ref: "Organization",
+      required: false,
+      immutable: true,
+    },
     key: {
       type: String,
       required: true,
-      unique: true,
       default: "company",
       immutable: true,
     },
@@ -113,9 +119,14 @@ const companyScheduleSchema = new Schema<CompanyScheduleType>(
       default: [0, 1, 2, 3, 4],
       validate: {
         validator: (days: number[]) =>
-          days.every((day) => Number.isInteger(day) && day >= 0 && day <= 6) &&
-          new Set(days).size === days.length,
-        message: "Working days must be unique weekday numbers from 0 to 6.",
+          days.every(
+            (day) =>
+              Number.isInteger(day) &&
+              day >= 0 &&
+              day <= 6,
+          ) && new Set(days).size === days.length,
+        message:
+          "Working days must be unique weekday numbers from 0 to 6.",
       },
     },
     checkIn: {
@@ -137,20 +148,20 @@ const companyScheduleSchema = new Schema<CompanyScheduleType>(
       type: String,
       required: false,
       validate: {
-      validator: (value: string) =>
-        /^\d{4}-\d{2}-\d{2}$/.test(value),
-      message: "Last processed date must use YYYY-MM-DD format.",
+        validator: (value: string) =>
+          /^\d{4}-\d{2}-\d{2}$/.test(value),
+        message:
+          "Last processed date must use YYYY-MM-DD format.",
       },
     },
     attendanceProcessingLockToken: {
-  type: String,
-  required: false,
-},
-
-attendanceProcessingLockExpiresAt: {
-  type: Date,
-  required: false,
-},
+      type: String,
+      required: false,
+    },
+    attendanceProcessingLockExpiresAt: {
+      type: Date,
+      required: false,
+    },
   },
   {
     timestamps: true,
@@ -159,13 +170,33 @@ attendanceProcessingLockExpiresAt: {
   },
 );
 
+// During migration, legacy documents without organizationId are excluded.
+companyScheduleSchema.index(
+  { organizationId: 1, key: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      organizationId: { $type: "objectId" },
+    },
+    name: "unique_organization_schedule_key",
+  },
+);
+
 const companyHolidaySchema = new Schema<CompanyHolidayType>(
   {
+    organizationId: {
+      type: Schema.Types.ObjectId,
+      ref: "Organization",
+      required: false,
+      immutable: true,
+    },
     date: {
       type: String,
       required: true,
-      unique: true,
-      match: [/^\d{4}-\d{2}-\d{2}$/, "Date must use YYYY-MM-DD format."],
+      match: [
+        /^\d{4}-\d{2}-\d{2}$/,
+        "Date must use YYYY-MM-DD format.",
+      ],
     },
     name: {
       type: String,
@@ -189,9 +220,25 @@ const companyHolidaySchema = new Schema<CompanyHolidayType>(
   },
 );
 
+companyHolidaySchema.index(
+  { organizationId: 1, date: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      organizationId: { $type: "objectId" },
+    },
+    name: "unique_organization_holiday_date",
+  },
+);
+
 export const CompanySchedule =
-  (mongoose.models.CompanySchedule as mongoose.Model<CompanyScheduleType>) ||
-  mongoose.model<CompanyScheduleType>("CompanySchedule", companyScheduleSchema);
+  (mongoose.models.CompanySchedule as
+    | mongoose.Model<CompanyScheduleType>
+    | undefined) ||
+  mongoose.model<CompanyScheduleType>(
+    "CompanySchedule",
+    companyScheduleSchema,
+  );
 
 export const CompanyHoliday =
   (mongoose.models.CompanyHoliday as
