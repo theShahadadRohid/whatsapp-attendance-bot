@@ -2,13 +2,19 @@
 import { Types } from "mongoose";
 
 import { AppError } from "../../../common/errors/app-error.js";
+import { ERROR_CODES } from "../../../common/errors/error-codes.js";
+import { ERROR_MESSAGES } from "../../../common/errors/error-messages.js";
+import { HTTP_STATUS } from "../../../common/errors/error-status.js";
+
 import { AdminModel } from "../../auth/admin.model.js";
 import { EmployeeModel } from "../../employees/employee.model.js";
 import { PlatformOrganizationModel } from "../../platform/organizations/platform-organization.model.js";
+
 import {
   OrganizationMembershipModel,
   type OrganizationMemberType,
 } from "./organization-membership.model.js";
+
 import type {
   CreateOrganizationMembershipInput,
   UpdateOrganizationMembershipInput,
@@ -19,6 +25,18 @@ async function assertOrganizationAdminAccess(
   organizationId: string,
   adminId: string,
 ) {
+  const admin = await AdminModel.findById(adminId)
+    .select("_id isActive")
+    .lean();
+
+  if (!admin || !admin.isActive) {
+    throw new AppError(
+      ERROR_MESSAGES.UNAUTHENTICATED,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.UNAUTHENTICATED,
+    );
+  }
+
   const membership = await OrganizationMembershipModel.findOne({
     organizationId,
     memberType: "admin",
@@ -29,9 +47,9 @@ async function assertOrganizationAdminAccess(
 
   if (!membership) {
     throw new AppError(
-      "You do not have permission to manage this organization's members.",
-      403,
-      "ORGANIZATION_PERMISSION_DENIED",
+      ERROR_MESSAGES.PERMISSION_DENIED,
+      HTTP_STATUS.FORBIDDEN,
+      ERROR_CODES.PERMISSION_DENIED,
     );
   }
 
@@ -40,7 +58,11 @@ async function assertOrganizationAdminAccess(
 
 async function getOrganizationOrThrow(organizationId: string) {
   if (!Types.ObjectId.isValid(organizationId)) {
-    throw new AppError("Invalid organization ID.", 400, "INVALID_ORGANIZATION_ID");
+    throw new AppError(
+      "Invalid organization ID.",
+      HTTP_STATUS.BAD_REQUEST,
+      ERROR_CODES.INVALID_ID,
+    );
   }
 
   const organization = await PlatformOrganizationModel.findById(
@@ -48,7 +70,11 @@ async function getOrganizationOrThrow(organizationId: string) {
   ).lean();
 
   if (!organization) {
-    throw new AppError("Organization not found.", 404, "ORGANIZATION_NOT_FOUND");
+    throw new AppError(
+      "Organization not found.",
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.ORGANIZATION_NOT_FOUND,
+    );
   }
 
   return organization;
@@ -59,7 +85,11 @@ async function assertMemberExists(
   memberId: string,
 ) {
   if (!Types.ObjectId.isValid(memberId)) {
-    throw new AppError("Invalid member ID.", 400, "INVALID_MEMBER_ID");
+    throw new AppError(
+      "Invalid member ID.",
+      HTTP_STATUS.BAD_REQUEST,
+      ERROR_CODES.INVALID_ID,
+    );
   }
 
   if (memberType === "admin") {
@@ -70,8 +100,8 @@ async function assertMemberExists(
     if (!admin || !admin.isActive) {
       throw new AppError(
         "Active admin account not found.",
-        404,
-        "ADMIN_NOT_FOUND",
+        HTTP_STATUS.NOT_FOUND,
+        ERROR_CODES.NOT_FOUND,
       );
     }
 
@@ -85,8 +115,8 @@ async function assertMemberExists(
   if (!employee || !employee.isActive) {
     throw new AppError(
       "Active employee account not found.",
-      404,
-      "EMPLOYEE_NOT_FOUND",
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.EMPLOYEE_NOT_FOUND,
     );
   }
 }
@@ -104,8 +134,8 @@ function handleDuplicateMembershipError(error: unknown): never {
   if (isDuplicateKeyError(error)) {
     throw new AppError(
       "This account already has a conflicting organization membership.",
-      409,
-      "ORGANIZATION_MEMBERSHIP_CONFLICT",
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.DUPLICATE_RESOURCE,
     );
   }
 
@@ -123,16 +153,16 @@ export async function createOrganizationMembership(
   if (organization.status !== "active") {
     throw new AppError(
       "Members cannot be added to an inactive organization.",
-      409,
-      "ORGANIZATION_NOT_ACTIVE",
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.CONFLICT,
     );
   }
 
   if (input.memberType === "admin" && input.role === "owner") {
     throw new AppError(
       "The organization owner must be assigned during organization creation.",
-      403,
-      "OWNER_ASSIGNMENT_NOT_ALLOWED",
+      HTTP_STATUS.FORBIDDEN,
+      ERROR_CODES.PERMISSION_DENIED,
     );
   }
 
@@ -143,25 +173,38 @@ export async function createOrganizationMembership(
   ) {
     throw new AppError(
       "Custom permissions can only be assigned to moderators.",
-      400,
-      "CUSTOM_PERMISSIONS_NOT_ALLOWED",
+      HTTP_STATUS.BAD_REQUEST,
+      ERROR_CODES.VALIDATION_ERROR,
     );
   }
 
   await assertMemberExists(input.memberType, input.memberId);
 
   try {
-    const membership = await OrganizationMembershipModel.create({
-      organizationId: input.organizationId,
-      memberType: input.memberType,
-      memberId: input.memberId,
-      role: input.role,
-      permissions:
-        input.memberType === "admin" && input.role === "moderator"
-          ? (input.permissions ?? [])
-          : [],
-      status: input.status ?? "active",
-    });
+    const membershipData =
+      input.memberType === "admin"
+        ? {
+            organizationId: input.organizationId,
+            memberType: "admin" as const,
+            memberId: input.memberId,
+            role: input.role,
+            permissions:
+              input.role === "moderator"
+                ? (input.permissions ?? [])
+                : [],
+            status: input.status ?? "active",
+          }
+        : {
+            organizationId: input.organizationId,
+            memberType: "employee" as const,
+            memberId: input.memberId,
+            role: "employee" as const,
+            permissions: [],
+            status: input.status ?? "active",
+          };
+
+    const membership =
+      await OrganizationMembershipModel.create(membershipData);
 
     return membership.toObject();
   } catch (error) {
@@ -174,7 +217,11 @@ export async function listOrganizationMemberships(
   input: ListOrganizationMembershipsInput,
 ) {
   await getOrganizationOrThrow(input.organizationId);
-  await assertOrganizationAdminAccess(input.organizationId, adminId);
+
+  await assertOrganizationAdminAccess(
+    input.organizationId,
+    adminId,
+  );
 
   const filter = {
     organizationId: input.organizationId,
@@ -242,8 +289,8 @@ export async function updateOrganizationMembership(
   if (!Types.ObjectId.isValid(membershipId)) {
     throw new AppError(
       "Invalid membership ID.",
-      400,
-      "INVALID_MEMBERSHIP_ID",
+      HTTP_STATUS.BAD_REQUEST,
+      ERROR_CODES.INVALID_ID,
     );
   }
 
@@ -255,29 +302,26 @@ export async function updateOrganizationMembership(
   if (!target) {
     throw new AppError(
       "Organization membership not found.",
-      404,
-      "ORGANIZATION_MEMBERSHIP_NOT_FOUND",
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.NOT_FOUND,
     );
   }
 
   if (target.memberType === "admin" && target.role === "owner") {
     throw new AppError(
       "The organization owner membership cannot be changed here.",
-      403,
-      "OWNER_MEMBERSHIP_PROTECTED",
+      HTTP_STATUS.FORBIDDEN,
+      ERROR_CODES.PERMISSION_DENIED,
     );
   }
 
   const actorIsOwner = actorMembership.role === "owner";
 
-  if (
-    !actorIsOwner &&
-    target.memberType === "admin"
-  ) {
+  if (!actorIsOwner && target.memberType === "admin") {
     throw new AppError(
       "Only the organization owner can manage other admin memberships.",
-      403,
-      "ADMIN_MEMBERSHIP_MANAGEMENT_DENIED",
+      HTTP_STATUS.FORBIDDEN,
+      ERROR_CODES.PERMISSION_DENIED,
     );
   }
 
@@ -288,8 +332,8 @@ export async function updateOrganizationMembership(
     ) {
       throw new AppError(
         "Invalid role for an admin membership.",
-        400,
-        "INVALID_MEMBERSHIP_ROLE",
+        HTTP_STATUS.BAD_REQUEST,
+        ERROR_CODES.VALIDATION_ERROR,
       );
     }
 
@@ -299,8 +343,8 @@ export async function updateOrganizationMembership(
     ) {
       throw new AppError(
         "Employee memberships must use the employee role.",
-        400,
-        "INVALID_MEMBERSHIP_ROLE",
+        HTTP_STATUS.BAD_REQUEST,
+        ERROR_CODES.VALIDATION_ERROR,
       );
     }
   }
@@ -313,16 +357,14 @@ export async function updateOrganizationMembership(
   ) {
     throw new AppError(
       "Custom permissions can only be assigned to moderators.",
-      400,
-      "CUSTOM_PERMISSIONS_NOT_ALLOWED",
+      HTTP_STATUS.BAD_REQUEST,
+      ERROR_CODES.VALIDATION_ERROR,
     );
   }
 
   if (
     target.memberType === "admin" &&
-    nextRole !== "moderator" &&
-    input.permissions === undefined &&
-    target.permissions.length > 0
+    nextRole !== "moderator"
   ) {
     target.permissions = [];
   }
