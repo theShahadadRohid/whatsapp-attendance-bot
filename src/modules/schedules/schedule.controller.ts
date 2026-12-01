@@ -1,7 +1,8 @@
 
 import type { Request, Response, NextFunction } from "express";
-import type { AuthenticatedRequest } from "../../modules/auth/auth.types.js";
+
 import { AppError } from "../../common/errors/app-error.js";
+import type { AuthenticatedRequest } from "../auth/auth.types.js";
 
 import {
   getCompanySchedule,
@@ -13,20 +14,43 @@ import {
   deleteHoliday,
 } from "./schedule.service.js";
 
+function getOrganizationContext(req: Request) {
+  const authenticatedRequest = req as AuthenticatedRequest;
+  const organization = authenticatedRequest.organization;
+
+  if (!organization) {
+    throw new AppError(
+      "Organization access has not been verified.",
+      403,
+      "ORGANIZATION_ACCESS_DENIED",
+    );
+  }
+
+  return {
+    organizationId: organization.organizationId,
+    adminId:
+      authenticatedRequest.auth?.accountType === "admin"
+        ? authenticatedRequest.auth.adminId
+        : undefined,
+  };
+}
+
 // --------------------------------------------------
-// COMPANY SCHEDULE
+// ORGANIZATION SCHEDULE
 // --------------------------------------------------
 
 export async function getScheduleHandler(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
   try {
-    const schedule = await getCompanySchedule();
+    const { organizationId } = getOrganizationContext(req);
+
+    const schedule = await getCompanySchedule(organizationId);
 
     res.status(200).json({
-      message: "Company schedule retrieved successfully.",
+      message: "Organization schedule retrieved successfully.",
       data: { schedule },
     });
   } catch (error) {
@@ -40,10 +64,15 @@ export async function updateScheduleHandler(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const schedule = await updateCompanySchedule(req.body);
+    const { organizationId } = getOrganizationContext(req);
+
+    const schedule = await updateCompanySchedule(
+      organizationId,
+      req.body,
+    );
 
     res.status(200).json({
-      message: "Company schedule updated successfully.",
+      message: "Organization schedule updated successfully.",
       data: { schedule },
     });
   } catch (error) {
@@ -52,7 +81,7 @@ export async function updateScheduleHandler(
 }
 
 // --------------------------------------------------
-// COMPANY HOLIDAYS
+// ORGANIZATION HOLIDAYS
 // --------------------------------------------------
 
 export async function createHolidayHandler(
@@ -61,23 +90,17 @@ export async function createHolidayHandler(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const authenticatedRequest = req as AuthenticatedRequest;
-    const auth = authenticatedRequest.auth;
+    const { organizationId, adminId } =
+      getOrganizationContext(req);
 
-    if (!auth || auth.accountType !== "admin") {
-      throw new AppError(
-        "Authentication required.",
-        401,
-        "UNAUTHORIZED",
-      );
-    }
-
-    const adminId = auth.adminId;
-
-    const holiday = await createHoliday(req.body, adminId);
+    const holiday = await createHoliday(
+      organizationId,
+      req.body,
+      adminId,
+    );
 
     res.status(201).json({
-      message: "Company holiday created successfully.",
+      message: "Organization holiday created successfully.",
       data: { holiday },
     });
   } catch (error) {
@@ -86,15 +109,17 @@ export async function createHolidayHandler(
 }
 
 export async function listHolidaysHandler(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
   try {
-    const holidays = await listHolidays();
+    const { organizationId } = getOrganizationContext(req);
+
+    const holidays = await listHolidays(organizationId);
 
     res.status(200).json({
-      message: "Company holidays retrieved successfully.",
+      message: "Organization holidays retrieved successfully.",
       data: { holidays },
     });
   } catch (error) {
@@ -108,10 +133,15 @@ export async function getHolidayHandler(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const holiday = await getHolidayById(String(req.params.id));
+    const { organizationId } = getOrganizationContext(req);
+
+    const holiday = await getHolidayById(
+      organizationId,
+      String(req.params.id),
+    );
 
     res.status(200).json({
-      message: "Company holiday retrieved successfully.",
+      message: "Organization holiday retrieved successfully.",
       data: { holiday },
     });
   } catch (error) {
@@ -125,13 +155,16 @@ export async function updateHolidayHandler(
   next: NextFunction,
 ): Promise<void> {
   try {
+    const { organizationId } = getOrganizationContext(req);
+
     const holiday = await updateHoliday(
+      organizationId,
       String(req.params.id),
       req.body,
     );
 
     res.status(200).json({
-      message: "Company holiday updated successfully.",
+      message: "Organization holiday updated successfully.",
       data: { holiday },
     });
   } catch (error) {
@@ -145,10 +178,15 @@ export async function deleteHolidayHandler(
   next: NextFunction,
 ): Promise<void> {
   try {
-    await deleteHoliday(String(req.params.id));
+    const { organizationId } = getOrganizationContext(req);
+
+    await deleteHoliday(
+      organizationId,
+      String(req.params.id),
+    );
 
     res.status(200).json({
-      message: "Company holiday deleted successfully.",
+      message: "Organization holiday deleted successfully.",
     });
   } catch (error) {
     next(error);
