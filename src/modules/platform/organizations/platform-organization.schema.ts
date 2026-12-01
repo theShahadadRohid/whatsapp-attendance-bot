@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 import { ORGANIZATION_STATUSES } from "./platform-organization.model.js";
@@ -26,7 +27,11 @@ const officeLocationSchema = z
 const organizationSettingsSchema = z
   .object({
     timezone: z.string().trim().min(1).max(100),
-    currency: z.string().trim().length(3).transform((value) => value.toUpperCase()),
+    currency: z
+      .string()
+      .trim()
+      .length(3)
+      .transform((value) => value.toUpperCase()),
     officeLocation: officeLocationSchema.optional(),
     officeRadiusMeters: z.number().int().min(1).max(1000),
   })
@@ -36,7 +41,7 @@ export const createPlatformOrganizationSchema = z
   .object({
     name: z.string().trim().min(2).max(150),
     slug: slugSchema,
-    ownerId: objectIdSchema,
+    ownerAdminId: objectIdSchema,
     subscriptionId: objectIdSchema.nullable().optional(),
     settings: organizationSettingsSchema.partial().optional(),
   })

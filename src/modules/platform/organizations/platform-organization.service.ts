@@ -1,4 +1,14 @@
 
+import mongoose from "mongoose";
+
+import { AppError } from "../../../common/errors/app-error.js";
+import { ERROR_CODES } from "../../../common/errors/error-codes.js";
+import { ERROR_MESSAGES } from "../../../common/errors/error-messages.js";
+import { HTTP_STATUS } from "../../../common/errors/error-status.js";
+
+import { AdminModel } from "../../auth/admin.model.js";
+import { OrganizationMembershipModel } from "../../organizations/members/organization-membership.model.js";
+
 import { PlatformOrganizationModel } from "./platform-organization.model.js";
 
 import type {
@@ -12,9 +22,57 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function isDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === 11000
+  );
+}
+
+function isDuplicateSlugError(error: unknown): boolean {
+  if (
+    typeof error !== "object" ||
+    error === null ||
+    !("code" in error) ||
+    error.code !== 11000
+  ) {
+    return false;
+  }
+
+  if ("keyPattern" in error && typeof error.keyPattern === "object") {
+    return (
+      error.keyPattern !== null &&
+      "slug" in error.keyPattern
+    );
+  }
+
+  if ("keyValue" in error && typeof error.keyValue === "object") {
+    return (
+      error.keyValue !== null &&
+      "slug" in error.keyValue
+    );
+  }
+
+  return false;
+}
+
 export async function createPlatformOrganization(
   input: CreatePlatformOrganizationInput,
 ) {
+  const ownerAdmin = await AdminModel.findById(input.ownerAdminId)
+    .select("_id isActive")
+    .lean();
+
+  if (!ownerAdmin || !ownerAdmin.isActive) {
+    throw new AppError(
+      ERROR_MESSAGES.NOT_FOUND,
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.NOT_FOUND,
+    );
+  }
+
   const settings = {
     timezone: input.settings?.timezone ?? "Asia/Dhaka",
     currency: input.settings?.currency ?? "BDT",
@@ -24,17 +82,70 @@ export async function createPlatformOrganization(
       : {}),
   };
 
-  const organization = new PlatformOrganizationModel({
-    name: input.name,
-    slug: input.slug,
-    ownerId: input.ownerId,
-    subscriptionId: input.subscriptionId ?? null,
-    settings,
-  });
+  const session = await mongoose.startSession();
 
-  await organization.save();
+  try {
+    const result = await session.withTransaction(async () => {
+      const [organization] = await PlatformOrganizationModel.create(
+  [
+    {
+      name: input.name,
+      slug: input.slug,
+      ownerAdminId: input.ownerAdminId,
+      subscriptionId: input.subscriptionId ?? null,
+      settings,
+    },
+  ],
+  { session },
+);
 
-  return organization.toObject();
+if (!organization) {
+  throw new AppError(
+    ERROR_MESSAGES.INTERNAL_SERVER_ERROR,
+    HTTP_STATUS.INTERNAL_SERVER_ERROR,
+    ERROR_CODES.INTERNAL_SERVER_ERROR,
+  );
+}
+
+      await OrganizationMembershipModel.create(
+        [
+          {
+            organizationId: organization._id,
+            memberType: "admin",
+            memberId: input.ownerAdminId,
+            role: "owner",
+            permissions: [],
+            status: "active",
+          },
+        ],
+        { session },
+      );
+
+      return organization.toObject();
+    });
+
+    return result;
+  } catch (error) {
+    if (isDuplicateSlugError(error)) {
+      throw new AppError(
+        ERROR_MESSAGES.ORGANIZATION_ALREADY_EXISTS,
+        HTTP_STATUS.CONFLICT,
+        ERROR_CODES.ORGANIZATION_ALREADY_EXISTS,
+      );
+    }
+
+    if (isDuplicateKeyError(error)) {
+      throw new AppError(
+        ERROR_MESSAGES.DUPLICATE_RESOURCE,
+        HTTP_STATUS.CONFLICT,
+        ERROR_CODES.DUPLICATE_RESOURCE,
+      );
+    }
+
+    throw error;
+  } finally {
+    await session.endSession();
+  }
 }
 
 export async function listPlatformOrganizations(

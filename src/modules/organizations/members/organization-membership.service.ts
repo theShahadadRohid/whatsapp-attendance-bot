@@ -71,7 +71,7 @@ async function getOrganizationOrThrow(organizationId: string) {
 
   if (!organization) {
     throw new AppError(
-      "Organization not found.",
+      ERROR_MESSAGES.ORGANIZATION_NOT_FOUND,
       HTTP_STATUS.NOT_FOUND,
       ERROR_CODES.ORGANIZATION_NOT_FOUND,
     );
@@ -148,8 +148,6 @@ export async function createOrganizationMembership(
 ) {
   const organization = await getOrganizationOrThrow(input.organizationId);
 
-  await assertOrganizationAdminAccess(input.organizationId, adminId);
-
   if (organization.status !== "active") {
     throw new AppError(
       "Members cannot be added to an inactive organization.",
@@ -158,9 +156,18 @@ export async function createOrganizationMembership(
     );
   }
 
-  if (input.memberType === "admin" && input.role === "owner") {
+  const actorMembership = await assertOrganizationAdminAccess(
+    input.organizationId,
+    adminId,
+  );
+
+  // Only the organization owner can add other admin accounts.
+  if (
+    input.memberType === "admin" &&
+    actorMembership.role !== "owner"
+  ) {
     throw new AppError(
-      "The organization owner must be assigned during organization creation.",
+      "Only the organization owner can add other admin accounts.",
       HTTP_STATUS.FORBIDDEN,
       ERROR_CODES.PERMISSION_DENIED,
     );
@@ -279,7 +286,15 @@ export async function updateOrganizationMembership(
   membershipId: string,
   input: UpdateOrganizationMembershipInput,
 ) {
-  await getOrganizationOrThrow(organizationId);
+  const organization = await getOrganizationOrThrow(organizationId);
+
+  if (organization.status !== "active") {
+    throw new AppError(
+      "Memberships cannot be modified in an inactive organization.",
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.CONFLICT,
+    );
+  }
 
   const actorMembership = await assertOrganizationAdminAccess(
     organizationId,
@@ -307,6 +322,7 @@ export async function updateOrganizationMembership(
     );
   }
 
+  // The owner membership cannot be modified through this endpoint.
   if (target.memberType === "admin" && target.role === "owner") {
     throw new AppError(
       "The organization owner membership cannot be changed here.",
@@ -317,6 +333,7 @@ export async function updateOrganizationMembership(
 
   const actorIsOwner = actorMembership.role === "owner";
 
+  // Only the owner can manage other admin memberships.
   if (!actorIsOwner && target.memberType === "admin") {
     throw new AppError(
       "Only the organization owner can manage other admin memberships.",

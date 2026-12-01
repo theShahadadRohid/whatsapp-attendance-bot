@@ -1,4 +1,3 @@
-
 import { Schema, model, type InferSchemaType } from "mongoose";
 import { EMPLOYMENT_TYPES } from "./employee.types.js";
 
@@ -24,10 +23,15 @@ const homeLocationSchema = new Schema(
 
 const employeeSchema = new Schema(
   {
+    organizationId: {
+      type: Schema.Types.ObjectId,
+      ref: "PlatformOrganization",
+      required: true,
+    },
+
     employeeCode: {
       type: String,
       required: true,
-      unique: true,
       trim: true,
       uppercase: true,
       maxlength: 30,
@@ -112,7 +116,23 @@ const employeeSchema = new Schema(
   },
 );
 
-employeeSchema.index({ isActive: 1, fullName: 1 });
+// Employee codes are unique within an organization.
+employeeSchema.index(
+  {
+    organizationId: 1,
+    employeeCode: 1,
+  },
+  {
+    unique: true,
+    name: "unique_employee_code_per_organization",
+  },
+);
+
+employeeSchema.index({
+  organizationId: 1,
+  isActive: 1,
+  fullName: 1,
+});
 
 export type Employee = InferSchemaType<typeof employeeSchema>;
 

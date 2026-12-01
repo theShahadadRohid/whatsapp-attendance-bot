@@ -1,5 +1,4 @@
 import { Schema, model, type InferSchemaType } from "mongoose";
-
 export const ORGANIZATION_STATUSES = [
   "active",
   "suspended",
@@ -83,9 +82,9 @@ const platformOrganizationSchema = new Schema(
       match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
     },
 
-    ownerId: {
+    ownerAdminId: {
       type: Schema.Types.ObjectId,
-      ref: "User",
+      ref: "Admin",
       required: true,
     },
 
@@ -124,9 +123,9 @@ platformOrganizationSchema.index(
 );
 
 platformOrganizationSchema.index(
-  { ownerId: 1 },
+  { ownerAdminId: 1 },
   {
-    name: "organization_owner",
+    name: "organization_owner_admin",
   },
 );
 

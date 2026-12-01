@@ -2,12 +2,19 @@
 import type { RequestHandler } from "express";
 
 import { AppError } from "../../../common/errors/app-error.js";
+import { ERROR_CODES } from "../../../common/errors/error-codes.js";
+import { ERROR_MESSAGES } from "../../../common/errors/error-messages.js";
+import { HTTP_STATUS } from "../../../common/errors/error-status.js";
+
 import type { AuthenticatedRequest } from "../../auth/auth.types.js";
+
 import {
   createOrganizationMembershipSchema,
   listOrganizationMembershipsSchema,
   organizationMembershipIdSchema,
+  updateOrganizationMembershipSchema,
 } from "./organization-membership.schema.js";
+
 import {
   createOrganizationMembership,
   listOrganizationMemberships,
@@ -20,9 +27,9 @@ function getAdminId(req: Parameters<RequestHandler>[0]): string {
 
   if (!user || user.accountType !== "admin") {
     throw new AppError(
-      "Admin authentication required.",
-      401,
-      "UNAUTHENTICATED",
+      ERROR_MESSAGES.UNAUTHENTICATED,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.UNAUTHENTICATED,
     );
   }
 
@@ -30,13 +37,13 @@ function getAdminId(req: Parameters<RequestHandler>[0]): string {
 }
 
 function getOrganizationId(req: Parameters<RequestHandler>[0]): string {
-  const organizationId = req.params.organizationId as string;
+  const organizationId = req.params.organizationId as string | undefined;
 
   if (!organizationId) {
     throw new AppError(
-      "Organization ID is required.",
-      400,
-      "INVALID_ORGANIZATION_ID",
+      ERROR_MESSAGES.INVALID_ID,
+      HTTP_STATUS.BAD_REQUEST,
+      ERROR_CODES.INVALID_ID,
     );
   }
 
@@ -59,7 +66,7 @@ export const createOrganizationMembershipController: RequestHandler =
         input,
       );
 
-      res.status(201).json({
+      res.status(HTTP_STATUS.CREATED).json({
         success: true,
         message: "Organization membership created successfully.",
         data: { membership },
@@ -82,7 +89,7 @@ export const listOrganizationMembershipsController: RequestHandler =
 
       const result = await listOrganizationMemberships(adminId, input);
 
-      res.status(200).json({
+      res.status(HTTP_STATUS.OK).json({
         success: true,
         message: "Organization memberships retrieved successfully.",
         data: result,
@@ -103,14 +110,16 @@ export const updateOrganizationMembershipController: RequestHandler =
           id: req.params.membershipId,
         });
 
+      const input = updateOrganizationMembershipSchema.parse(req.body);
+
       const membership = await updateOrganizationMembership(
         adminId,
         organizationId,
         membershipId,
-        req.body,
+        input,
       );
 
-      res.status(200).json({
+      res.status(HTTP_STATUS.OK).json({
         success: true,
         message: "Organization membership updated successfully.",
         data: { membership },

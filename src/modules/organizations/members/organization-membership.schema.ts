@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 import {
@@ -35,7 +36,7 @@ const adminMembershipSchema = z
     organizationId: objectIdSchema,
     memberType: z.literal("admin"),
     memberId: objectIdSchema,
-    role: z.enum(["owner", "admin", "moderator"]),
+    role: z.enum(["admin", "moderator"]),
     permissions: permissionsSchema.optional(),
     status: membershipStatusSchema.optional(),
   })

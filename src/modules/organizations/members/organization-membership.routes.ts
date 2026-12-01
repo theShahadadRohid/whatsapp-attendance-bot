@@ -3,7 +3,9 @@ import { Router } from "express";
 
 import { requireAuth } from "../../../common/middleware/auth.middleware.js";
 import { validateBody } from "../../../common/middleware/validate.middleware.js";
+
 import { updateOrganizationMembershipSchema } from "./organization-membership.schema.js";
+
 import {
   createOrganizationMembershipController,
   listOrganizationMembershipsController,
@@ -15,17 +17,17 @@ export const organizationMembershipRouter = Router();
 organizationMembershipRouter.use(requireAuth);
 
 organizationMembershipRouter.get(
-  "/organizations/:organizationId/members",
+  "/:organizationId/members",
   listOrganizationMembershipsController,
 );
 
 organizationMembershipRouter.post(
-  "/organizations/:organizationId/members",
+  "/:organizationId/members",
   createOrganizationMembershipController,
 );
 
 organizationMembershipRouter.patch(
-  "/organizations/:organizationId/members/:membershipId",
+  "/:organizationId/members/:membershipId",
   validateBody(updateOrganizationMembershipSchema),
   updateOrganizationMembershipController,
 );
