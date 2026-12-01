@@ -30,6 +30,7 @@ export interface AttendanceLocation {
 }
 
 export interface AttendanceRecord {
+  organizationId?: Types.ObjectId;
   employee: Types.ObjectId;
   date: string;
   timeZone: string;

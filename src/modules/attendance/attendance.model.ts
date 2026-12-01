@@ -1,11 +1,13 @@
 
 import mongoose, { Schema } from "mongoose";
-import type { AttendanceRecord } from "./attendance.types";
+
+import type { AttendanceRecord } from "./attendance.types.js";
+
 import {
   ATTENDANCE_STATUSES,
   CHECK_IN_STATUSES,
   CHECK_OUT_STATUSES,
-} from "./attendance.types";
+} from "./attendance.types.js";
 
 const locationSchema = new Schema(
   {
@@ -25,11 +27,17 @@ const locationSchema = new Schema(
 
 const attendanceSchema = new Schema<AttendanceRecord>(
   {
+    organizationId: {
+      type: Schema.Types.ObjectId,
+      ref: "Organization",
+      required: false,
+      index: true,
+    },
+
     employee: {
       type: Schema.Types.ObjectId,
       ref: "Employee",
       required: true,
-      index: true,
     },
 
     date: {
@@ -129,13 +137,42 @@ const attendanceSchema = new Schema<AttendanceRecord>(
   },
 );
 
+// One attendance record per employee per organization per date.
 attendanceSchema.index(
-  { employee: 1, date: 1 },
-  { unique: true },
+  {
+    organizationId: 1,
+    employee: 1,
+    date: 1,
+  },
+  {
+    unique: true,
+    name: "unique_organization_employee_attendance_date",
+  },
 );
 
-attendanceSchema.index({ date: 1, status: 1 });
-attendanceSchema.index({ needsReview: 1, date: 1 });
+// Organization attendance listing.
+attendanceSchema.index(
+  {
+    organizationId: 1,
+    date: 1,
+    status: 1,
+  },
+  {
+    name: "organization_attendance_listing",
+  },
+);
+
+// Organization attendance review listing.
+attendanceSchema.index(
+  {
+    organizationId: 1,
+    needsReview: 1,
+    date: 1,
+  },
+  {
+    name: "organization_attendance_reviews",
+  },
+);
 
 export const Attendance =
   (mongoose.models.Attendance as
