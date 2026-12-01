@@ -44,11 +44,7 @@ import { notFoundMiddleware } from "./common/middleware/not-found.middleware.js"
 
 import { processPendingAttendanceDates } from "./modules/attendance/attendance.processor.js";
 
-import { authRouter } from "./modules/auth/auth.routes.js";
-import { employeeRouter } from "./modules/employees/employee.routes.js";
-import { scheduleRouter } from "./modules/schedules/schedule.routes.js";
-import { attendanceRouter } from "./modules/attendance/attendance.routes.js";
-import { employeeAttendanceRouter } from "./modules/attendance/employee-attendance.routes.js";
+import { apiRouter } from "./routes.js";
 
 export const app = express();
 
@@ -190,21 +186,11 @@ const apiRateLimiter = rateLimit({
   },
 });
 
-// 8. Database connection for API requests
+// 8. Database connection and API routes
 app.use(API_PREFIX, apiRateLimiter, requireDatabase);
+app.use(API_PREFIX, apiRouter);
 
-// 9. API routes
-app.use(`${API_PREFIX}/auth`, authRouter);
-app.use(`${API_PREFIX}/employees`, employeeRouter);
-app.use(`${API_PREFIX}/schedules`, scheduleRouter);
-app.use(`${API_PREFIX}/attendance`, attendanceRouter);
-
-app.use(
-  `${API_PREFIX}/employee/attendance`,
-  employeeAttendanceRouter,
-);
-
-// 10. Scheduled attendance processing
+// 9. Scheduled attendance processing
 // Authenticate before initiating a database connection.
 app.get(CRON_ATTENDANCE_PATH, async (req, res, next) => {
   try {
@@ -242,10 +228,10 @@ app.get(CRON_ATTENDANCE_PATH, async (req, res, next) => {
   }
 });
 
-// 11. Not-found middleware
+// 10. Not-found middleware
 app.use(notFoundMiddleware);
 
-// 12. Central error handler
+// 11. Central error handler
 app.use(errorHandler);
 
 export default app;
