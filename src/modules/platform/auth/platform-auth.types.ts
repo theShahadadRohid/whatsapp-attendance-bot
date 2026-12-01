@@ -18,5 +18,5 @@ export type PlatformAuthenticatedRequest = Request & {
 export interface PlatformAccessTokenPayload {
   accountType: "platform";
   role: PlatformRole;
-  permissions: PlatformPermission[];
+  tokenVersion: number;
 }

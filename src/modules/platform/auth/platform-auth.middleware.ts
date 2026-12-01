@@ -13,8 +13,10 @@ import { env } from "../../../config/env.js";
 import { APP_NAME } from "../../../constants/app.constants.js";
 import { AUTH_TOKEN } from "../../../constants/auth.constants.js";
 
-import { PlatformUserModel } from "../users/platform-user.model.js";
-import { PLATFORM_ROLES } from "../users/platform-user.model.js";
+import {
+  PlatformUserModel,
+  PLATFORM_ROLES,
+} from "../users/platform-user.model.js";
 
 import type { PlatformPermission } from "../permissions/platform-permissions.js";
 import type { PlatformAuthenticatedRequest } from "./platform-auth.types.js";
@@ -32,9 +34,9 @@ function getBearerToken(authorization?: string): string | null {
     return null;
   }
 
-  const token = authorization.slice(
-    AUTH_TOKEN.AUTHORIZATION_PREFIX.length,
-  ).trim();
+  const token = authorization
+    .slice(AUTH_TOKEN.AUTHORIZATION_PREFIX.length)
+    .trim();
 
   return token || null;
 }
@@ -45,6 +47,7 @@ function isPlatformTokenPayload(
   accountType: "platform";
   role: (typeof PLATFORM_ROLES)[number];
   sub: string;
+  tokenVersion?: number;
 } {
   return (
     typeof payload !== "string" &&
@@ -53,7 +56,10 @@ function isPlatformTokenPayload(
     mongoose.isValidObjectId(payload.sub) &&
     PLATFORM_ROLES.includes(
       payload.role as (typeof PLATFORM_ROLES)[number],
-    )
+    ) &&
+    (payload.tokenVersion === undefined ||
+      (Number.isInteger(payload.tokenVersion) &&
+        payload.tokenVersion >= 0))
   );
 }
 
@@ -80,9 +86,17 @@ export const requirePlatformAuth: RequestHandler = async (
 
     const platformUser = await PlatformUserModel.findById(
       decoded.sub,
-    ).select("role permissions isActive");
+    ).select("role permissions isActive tokenVersion");
 
     if (!platformUser || !platformUser.isActive) {
+      throw unauthorized();
+    }
+
+    // Tokens issued before tokenVersion was introduced are version 0.
+    const currentTokenVersion = platformUser.tokenVersion ?? 0;
+    const tokenVersion = decoded.tokenVersion ?? 0;
+
+    if (tokenVersion !== currentTokenVersion) {
       throw unauthorized();
     }
 
