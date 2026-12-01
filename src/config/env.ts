@@ -1,6 +1,6 @@
-
 import "dotenv/config";
 import { z } from "zod";
+
 import { DEFAULT_PORT } from "../constants/app.constants.js";
 
 const optionalString = z.preprocess(
@@ -9,6 +9,14 @@ const optionalString = z.preprocess(
       ? undefined
       : value,
   z.string().trim().min(1).optional(),
+);
+
+const optionalSecret = z.preprocess(
+  (value) =>
+    typeof value === "string" && value.trim() === ""
+      ? undefined
+      : value,
+  z.string().trim().min(32).optional(),
 );
 
 const optionalCoordinate = (min: number, max: number) =>
@@ -55,6 +63,8 @@ const envSchema = z
 
     JWT_SECRET: z.string().min(32),
 
+    CRON_SECRET: optionalSecret,
+
     ALLOW_DATABASE_DISCONNECTED: z
       .enum(["true", "false"])
       .default("false")
@@ -94,6 +104,14 @@ const envSchema = z
           code: "custom",
           message: "Office coordinates are required in production.",
           path: ["OFFICE_LATITUDE"],
+        });
+      }
+
+      if (data.CRON_SECRET === undefined) {
+        context.addIssue({
+          code: "custom",
+          message: "CRON_SECRET is required in production.",
+          path: ["CRON_SECRET"],
         });
       }
     }

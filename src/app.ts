@@ -1,3 +1,4 @@
+
 import { randomUUID } from "node:crypto";
 
 import cors from "cors";
@@ -7,6 +8,8 @@ import pinoHttp from "pino-http";
 import rateLimit from "express-rate-limit";
 
 import { appConfig } from "./config/app.config.js";
+import { env } from "./config/env.js";
+
 import {
   connectToDatabase,
   isDatabaseConnected,
@@ -21,9 +24,13 @@ import {
 
 import {
   API_PREFIX,
+  CRON_ATTENDANCE_PATH,
+  CRON_AUTHORIZATION_PREFIX,
   HEALTH_PATH,
   READINESS_PATH,
 } from "./constants/api.constants.js";
+
+import { RESPONSE_MESSAGES } from "./constants/response.constants.js";
 
 import { ERROR_CODES } from "./common/errors/error-codes.js";
 import { ERROR_MESSAGES } from "./common/errors/error-messages.js";
@@ -63,8 +70,6 @@ async function ensureDatabaseConnection(): Promise<void> {
     const connected = await databaseConnection;
 
     if (!connected || !isDatabaseConnected()) {
-      databaseConnection = undefined;
-
       throw new AppError(
         ERROR_MESSAGES.DATABASE_UNAVAILABLE,
         HTTP_STATUS.SERVICE_UNAVAILABLE,
@@ -143,7 +148,6 @@ app.use(helmet());
 app.use(express.json({ limit: JSON_BODY_LIMIT }));
 
 // 5. Application health
-// This endpoint does not require MongoDB.
 app.get(HEALTH_PATH, (_req, res) => {
   res.status(HTTP_STATUS.OK).json({
     status: "ok",
@@ -152,7 +156,6 @@ app.get(HEALTH_PATH, (_req, res) => {
 });
 
 // 6. Database readiness
-// This endpoint reports dependency status without initiating a connection.
 app.get(READINESS_PATH, (_req, res) => {
   const databaseConnected = isDatabaseConnected();
 
@@ -202,40 +205,42 @@ app.use(
 );
 
 // 10. Scheduled attendance processing
-app.get(
-  "/api/cron/attendance",
-  requireDatabase,
-  async (req, res, next) => {
-    try {
-      const cronSecret = process.env.CRON_SECRET;
-
-      if (!cronSecret) {
-        throw new AppError(
-          ERROR_MESSAGES.CRON_SECRET_NOT_CONFIGURED,
-          HTTP_STATUS.INTERNAL_SERVER_ERROR,
-          ERROR_CODES.CRON_SECRET_NOT_CONFIGURED,
-        );
-      }
-
-      if (req.headers.authorization !== `Bearer ${cronSecret}`) {
-        throw new AppError(
-          ERROR_MESSAGES.UNAUTHENTICATED,
-          HTTP_STATUS.UNAUTHORIZED,
-          ERROR_CODES.UNAUTHENTICATED,
-        );
-      }
-
-      await processPendingAttendanceDates();
-
-      res.status(HTTP_STATUS.OK).json({
-        success: true,
-        message: "Attendance processing completed.",
-      });
-    } catch (error) {
-      next(error);
+// Authenticate before initiating a database connection.
+app.get(CRON_ATTENDANCE_PATH, async (req, res, next) => {
+  try {
+    if (!env.CRON_SECRET) {
+      throw new AppError(
+        ERROR_MESSAGES.CRON_SECRET_NOT_CONFIGURED,
+        HTTP_STATUS.INTERNAL_SERVER_ERROR,
+        ERROR_CODES.CRON_SECRET_NOT_CONFIGURED,
+      );
     }
-  },
-);
+
+    const authorization = req.headers.authorization;
+
+    if (
+      authorization !==
+      `${CRON_AUTHORIZATION_PREFIX}${env.CRON_SECRET}`
+    ) {
+      throw new AppError(
+        ERROR_MESSAGES.UNAUTHENTICATED,
+        HTTP_STATUS.UNAUTHORIZED,
+        ERROR_CODES.UNAUTHENTICATED,
+      );
+    }
+
+    await ensureDatabaseConnection();
+
+    await processPendingAttendanceDates();
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: RESPONSE_MESSAGES.ATTENDANCE_PROCESSING_COMPLETED,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // 11. Not-found middleware
 app.use(notFoundMiddleware);
