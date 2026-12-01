@@ -3,6 +3,7 @@ import type { RequestHandler } from "express";
 import { z } from "zod";
 
 import {
+  changePlatformPassword,
   createPlatformUser,
   getPlatformUserById,
   listPlatformUsers,
@@ -14,6 +15,8 @@ import {
   listPlatformUsersSchema,
   platformUserIdSchema,
 } from "./platform-user.schema.js";
+
+import type { PlatformAuthenticatedRequest } from "../auth/platform-auth.types.js";
 
 export const createPlatformUserController: RequestHandler = async (
   req,
@@ -130,6 +133,37 @@ export const setPlatformUserActiveStatusController: RequestHandler = async (
     res.status(200).json({
       success: true,
       data: platformUser,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const changePlatformPasswordController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const authenticatedReq = req as PlatformAuthenticatedRequest;
+    const platformUserId = authenticatedReq.platformAuth?.platformUserId;
+
+    if (!platformUserId) {
+      res.status(401).json({
+        success: false,
+        message: "Platform authentication required.",
+      });
+      return;
+    }
+
+    const result = await changePlatformPassword(
+      platformUserId,
+      req.body,
+    );
+
+    res.status(200).json({
+      success: true,
+      data: result,
     });
   } catch (error) {
     next(error);
