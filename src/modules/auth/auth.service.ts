@@ -243,7 +243,6 @@ export async function requestEmployeePasswordReset(
     return genericResponse;
   }
 
-  // Reuse an already resolved request.
   if (existingRequest?.status === "resolved") {
     await PasswordResetRequestModel.updateOne(
       {
@@ -256,22 +255,23 @@ export async function requestEmployeePasswordReset(
           requestedAt: new Date(),
         },
         $unset: {
+          processingAt: 1,
           resolvedAt: 1,
           resolvedBy: 1,
         },
       },
     );
 
+    // Another request may have changed the status concurrently.
+    // Keep the response generic to avoid revealing account details.
     return genericResponse;
   }
 
-  // Create a new request if none exists.
   try {
     await PasswordResetRequestModel.create({
       employeeId: employee._id,
     });
   } catch (error) {
-    // A duplicate request may have been created simultaneously.
     if (
       typeof error === "object" &&
       error !== null &&
@@ -312,6 +312,11 @@ export async function adminResetEmployeePassword(
     {
       $set: {
         status: "processing",
+        processingAt: new Date(),
+      },
+      $unset: {
+        resolvedAt: 1,
+        resolvedBy: 1,
       },
     },
     {
@@ -373,6 +378,9 @@ export async function adminResetEmployeePassword(
           resolvedAt: new Date(),
           resolvedBy: adminId,
         },
+        $unset: {
+          processingAt: 1,
+        },
       },
     );
 
@@ -388,8 +396,6 @@ export async function adminResetEmployeePassword(
       message: RESPONSE_MESSAGES.TEMPORARY_PASSWORD_CREATED,
     };
   } catch (error) {
-    // Only return to pending if the employee's password
-    // has NOT already been changed.
     if (!employeePasswordUpdated) {
       await PasswordResetRequestModel.updateOne(
         {
@@ -399,6 +405,9 @@ export async function adminResetEmployeePassword(
         {
           $set: {
             status: "pending",
+          },
+          $unset: {
+            processingAt: 1,
           },
         },
       );
