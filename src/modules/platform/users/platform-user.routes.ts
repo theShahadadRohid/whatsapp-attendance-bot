@@ -7,11 +7,13 @@ import { requirePlatformAuth } from "../auth/platform-auth.middleware.js";
 import { requirePlatformPermission } from "../permissions/platform-permission.middleware.js";
 
 import {
+  changePlatformPasswordSchema,
   createPlatformUserSchema,
   updatePlatformUserSchema,
 } from "./platform-user.schema.js";
 
 import {
+  changePlatformPasswordController,
   createPlatformUserController,
   getPlatformUserController,
   listPlatformUsersController,
@@ -22,6 +24,13 @@ import {
 const router = Router();
 
 router.use(requirePlatformAuth);
+
+// Change the currently authenticated user's password.
+router.patch(
+  "/me/password",
+  validateBody(changePlatformPasswordSchema),
+  changePlatformPasswordController,
+);
 
 router.get(
   "/",
