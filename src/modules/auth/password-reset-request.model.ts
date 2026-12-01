@@ -1,3 +1,4 @@
+
 import { Schema, model, type InferSchemaType } from "mongoose";
 
 const passwordResetRequestSchema = new Schema(
@@ -20,6 +21,11 @@ const passwordResetRequestSchema = new Schema(
       type: Date,
       default: Date.now,
       required: true,
+    },
+
+    processingAt: {
+      type: Date,
+      default: undefined,
     },
 
     resolvedAt: {

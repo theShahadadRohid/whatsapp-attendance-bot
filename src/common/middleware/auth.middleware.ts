@@ -10,9 +10,16 @@ import { HTTP_STATUS } from "../errors/error-status.js";
 
 import { env } from "../../config/env.js";
 import { APP_NAME } from "../../constants/app.constants.js";
-import { ADMIN_ROLES, type AdminRole } from "../../modules/auth/admin.model.js";
+
+import {
+  ADMIN_ROLES,
+  AdminModel,
+  type AdminRole,
+} from "../../modules/auth/admin.model.js";
+
 import { EmployeeModel } from "../../modules/employees/employee.model.js";
 import type { AuthenticatedRequest } from "../../modules/auth/auth.types.js";
+import { AUTH_TOKEN } from "../../constants/auth.constants.js";
 
 interface AdminAccessTokenPayload extends JwtPayload {
   sub: string;
@@ -28,7 +35,9 @@ interface EmployeeAccessTokenPayload extends JwtPayload {
 }
 
 function getBearerToken(authorization?: string): string {
-  if (!authorization?.startsWith("Bearer ")) {
+  const prefix = AUTH_TOKEN.AUTHORIZATION_PREFIX;
+
+  if (!authorization?.startsWith(prefix)) {
     throw new AppError(
       ERROR_MESSAGES.UNAUTHENTICATED,
       HTTP_STATUS.UNAUTHORIZED,
@@ -36,7 +45,7 @@ function getBearerToken(authorization?: string): string {
     );
   }
 
-  const token = authorization.slice("Bearer ".length).trim();
+  const token = authorization.slice(prefix.length).trim();
 
   if (!token) {
     throw new AppError(
@@ -62,6 +71,7 @@ function isAdminPayload(
   return (
     typeof decoded !== "string" &&
     typeof decoded.sub === "string" &&
+    Types.ObjectId.isValid(decoded.sub) &&
     decoded.accountType === "admin" &&
     typeof decoded.role === "string" &&
     ADMIN_ROLES.includes(decoded.role as AdminRole)
@@ -81,7 +91,7 @@ function isEmployeePayload(
 }
 
 // Admin authentication
-export const requireAuth: RequestHandler = (req, _res, next) => {
+export const requireAuth: RequestHandler = async (req, _res, next) => {
   try {
     const token = getBearerToken(req.headers.authorization);
     const decoded = verifyAccessToken(token);
@@ -94,12 +104,32 @@ export const requireAuth: RequestHandler = (req, _res, next) => {
       );
     }
 
+    const admin = await AdminModel.findById(decoded.sub)
+      .select("isActive role")
+      .lean();
+
+    if (!admin || !admin.isActive) {
+      throw new AppError(
+        ERROR_MESSAGES.UNAUTHENTICATED,
+        HTTP_STATUS.UNAUTHORIZED,
+        ERROR_CODES.UNAUTHENTICATED,
+      );
+    }
+
+    if (!ADMIN_ROLES.includes(admin.role as AdminRole)) {
+      throw new AppError(
+        ERROR_MESSAGES.INVALID_TOKEN,
+        HTTP_STATUS.UNAUTHORIZED,
+        ERROR_CODES.INVALID_TOKEN,
+      );
+    }
+
     const authenticatedReq = req as AuthenticatedRequest;
 
     authenticatedReq.auth = {
       accountType: "admin",
       adminId: decoded.sub,
-      role: decoded.role,
+      role: admin.role as AdminRole,
     };
 
     next();
@@ -114,52 +144,39 @@ export const requireEmployeeAuth: RequestHandler = async (
   _res,
   next,
 ) => {
-  let decoded: string | JwtPayload;
-
   try {
     const token = getBearerToken(req.headers.authorization);
-    decoded = verifyAccessToken(token);
-  } catch (error) {
-    next(error);
-    return;
-  }
+    const decoded = verifyAccessToken(token);
 
-  if (!isEmployeePayload(decoded) || !Types.ObjectId.isValid(decoded.sub)) {
-    next(
-      new AppError(
+    if (
+      !isEmployeePayload(decoded) ||
+      !Types.ObjectId.isValid(decoded.sub)
+    ) {
+      throw new AppError(
         ERROR_MESSAGES.INVALID_TOKEN,
         HTTP_STATUS.UNAUTHORIZED,
         ERROR_CODES.INVALID_TOKEN,
-      ),
-    );
-    return;
-  }
+      );
+    }
 
-  try {
     const employee = await EmployeeModel.findById(decoded.sub)
       .select("isActive tokenVersion")
       .lean();
 
     if (!employee || !employee.isActive) {
-      next(
-        new AppError(
-          ERROR_MESSAGES.EMPLOYEE_INACTIVE,
-          HTTP_STATUS.UNAUTHORIZED,
-          ERROR_CODES.EMPLOYEE_INACTIVE,
-        ),
+      throw new AppError(
+        ERROR_MESSAGES.EMPLOYEE_INACTIVE,
+        HTTP_STATUS.UNAUTHORIZED,
+        ERROR_CODES.EMPLOYEE_INACTIVE,
       );
-      return;
     }
 
     if ((employee.tokenVersion ?? 0) !== decoded.tokenVersion) {
-      next(
-        new AppError(
-          ERROR_MESSAGES.TOKEN_REVOKED,
-          HTTP_STATUS.UNAUTHORIZED,
-          ERROR_CODES.TOKEN_REVOKED,
-        ),
+      throw new AppError(
+        ERROR_MESSAGES.TOKEN_REVOKED,
+        HTTP_STATUS.UNAUTHORIZED,
+        ERROR_CODES.TOKEN_REVOKED,
       );
-      return;
     }
 
     const authenticatedReq = req as AuthenticatedRequest;
@@ -172,7 +189,6 @@ export const requireEmployeeAuth: RequestHandler = async (
 
     next();
   } catch (error) {
-    // Database errors must reach the central error handler unchanged.
     next(error);
   }
 };
