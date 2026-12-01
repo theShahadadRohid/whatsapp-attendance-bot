@@ -1,4 +1,3 @@
-
 import argon2 from "argon2";
 import jwt from "jsonwebtoken";
 
@@ -9,6 +8,8 @@ import type {
   ChangeEmployeePasswordInput,
   ForgotEmployeePasswordInput,
 } from "./auth.schema.js";
+
+import type { AdminOrganizationContext } from "./auth.types.js";
 
 import { AppError } from "../../common/errors/app-error.js";
 import { ERROR_CODES } from "../../common/errors/error-codes.js";
@@ -23,6 +24,60 @@ import { RESPONSE_MESSAGES } from "../../constants/response.constants.js";
 
 import { EmployeeModel } from "../employees/employee.model.js";
 import { PasswordResetRequestModel } from "./password-reset-request.model.js";
+
+import { OrganizationMembershipModel } from "../organizations/members/organization-membership.model.js";
+import { PlatformOrganizationModel } from "../platform/organizations/platform-organization.model.js";
+
+export async function getAdminOrganizations(
+  adminId: string,
+): Promise<AdminOrganizationContext[]> {
+  const memberships = await OrganizationMembershipModel.find({
+    memberType: "admin",
+    memberId: adminId,
+    status: "active",
+  })
+    .select("organizationId role permissions")
+    .lean();
+
+  if (memberships.length === 0) {
+    return [];
+  }
+
+  const organizations = await PlatformOrganizationModel.find({
+    _id: {
+      $in: memberships.map((membership) => membership.organizationId),
+    },
+    status: "active",
+  })
+    .select("_id name slug")
+    .lean();
+
+  const membershipByOrganizationId = new Map(
+    memberships.map((membership) => [
+      membership.organizationId.toString(),
+      membership,
+    ]),
+  );
+
+  return organizations.flatMap((organization) => {
+    const organizationId = organization._id.toString();
+    const membership = membershipByOrganizationId.get(organizationId);
+
+    if (!membership) {
+      return [];
+    }
+
+    return [
+      {
+        id: organizationId,
+        name: organization.name,
+        slug: organization.slug,
+        role: membership.role,
+        permissions: membership.permissions ?? [],
+      },
+    ];
+  });
+}
 
 export async function loginAdmin(input: LoginInput) {
   const admin = await AdminModel.findOne({
@@ -51,6 +106,11 @@ export async function loginAdmin(input: LoginInput) {
     );
   }
 
+  const organizations = await getAdminOrganizations(admin.id);
+
+  const activeOrganizationId =
+  organizations.length === 1 ? organizations.at(0)?.id ?? null : null;
+
   const accessToken = jwt.sign(
     {
       accountType: "admin",
@@ -75,6 +135,8 @@ export async function loginAdmin(input: LoginInput) {
       email: admin.email,
       role: admin.role,
     },
+    organizations,
+    activeOrganizationId,
   };
 }
 
@@ -263,8 +325,6 @@ export async function requestEmployeePasswordReset(
       },
     );
 
-    // Another request may have changed the status concurrently.
-    // Keep the response generic to avoid revealing account details.
     return genericResponse;
   }
 

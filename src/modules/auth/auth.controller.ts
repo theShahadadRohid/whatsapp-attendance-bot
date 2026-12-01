@@ -1,9 +1,9 @@
-
 import type { RequestHandler } from "express";
 
 import {
   loginAdmin,
   loginEmployee,
+  getAdminOrganizations,
   changeEmployeePassword,
   requestEmployeePasswordReset,
   listPasswordResetRequests,
@@ -44,7 +44,11 @@ export const employeeLogin: RequestHandler = async (req, res, next) => {
   }
 };
 
-export const getCurrentAdmin: RequestHandler = (req, res, next) => {
+export const getCurrentAdmin: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
   try {
     const authenticatedReq = req as AuthenticatedRequest;
     const user = authenticatedReq.auth;
@@ -57,11 +61,18 @@ export const getCurrentAdmin: RequestHandler = (req, res, next) => {
       );
     }
 
+    const organizations = await getAdminOrganizations(user.adminId);
+
+    const activeOrganizationId =
+  organizations.length === 1 ? organizations.at(0)?.id ?? null : null;
+
     res.status(HTTP_STATUS.OK).json({
       success: true,
       data: {
         id: user.adminId,
         role: user.role,
+        organizations,
+        activeOrganizationId,
       },
     });
   } catch (error) {

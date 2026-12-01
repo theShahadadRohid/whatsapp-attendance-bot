@@ -1,8 +1,15 @@
-
 import type { Request } from "express";
 
 import type { AdminRole } from "./admin.model.js";
 import type { OrganizationMemberRole } from "../organizations/members/organization-membership.model.js";
+
+export interface AdminOrganizationContext {
+  id: string;
+  name: string;
+  slug: string;
+  role: OrganizationMemberRole;
+  permissions: string[];
+}
 
 export interface AuthenticatedAdmin {
   accountType: "admin";

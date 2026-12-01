@@ -1,3 +1,4 @@
+
 import type { Request, RequestHandler } from "express";
 
 import { AppError } from "../../common/errors/app-error.js";
@@ -69,6 +70,8 @@ export const checkIn: RequestHandler = async (req, res, next) => {
       getOrganizationId(req),
       String(req.params.employeeId),
       req.body as CheckInPayload,
+      new Date(),
+      getAdminId(req),
     );
 
     res.status(201).json({
@@ -86,6 +89,8 @@ export const checkOut: RequestHandler = async (req, res, next) => {
       getOrganizationId(req),
       String(req.params.employeeId),
       req.body as CheckOutPayload,
+      new Date(),
+      getAdminId(req),
     );
 
     res.status(200).json({
