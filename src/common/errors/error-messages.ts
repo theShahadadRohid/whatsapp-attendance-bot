@@ -9,6 +9,11 @@ export const ERROR_MESSAGES = {
   INTERNAL_SERVER_ERROR: "An unexpected error occurred.",
   SERVICE_UNAVAILABLE: "The service is temporarily unavailable.",
   ROUTE_NOT_FOUND: "The requested API endpoint was not found.",
+  TOKEN_REVOKED: "Your session is no longer valid. Please log in again.",
+
+  CORS_ORIGIN_NOT_ALLOWED: "This origin is not allowed to access the API.",
+  CRON_SECRET_NOT_CONFIGURED: "The scheduled task is temporarily unavailable.",
+  PAYLOAD_TOO_LARGE: "The request body is too large.",
 
   // Authentication
   UNAUTHENTICATED: "Authentication is required.",

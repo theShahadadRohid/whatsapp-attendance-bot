@@ -14,6 +14,7 @@ export const HTTP_STATUS = {
 
   INTERNAL_SERVER_ERROR: 500,
   SERVICE_UNAVAILABLE: 503,
+  PAYLOAD_TOO_LARGE: 413,
 } as const;
 
 export type HttpStatus =

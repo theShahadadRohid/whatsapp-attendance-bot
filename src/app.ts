@@ -1,8 +1,7 @@
-
-import { processPendingAttendanceDates } from "./modules/attendance/attendance.processor.js";
 import { randomUUID } from "node:crypto";
+
 import cors from "cors";
-import express from "express";
+import express, { type RequestHandler } from "express";
 import helmet from "helmet";
 import pinoHttp from "pino-http";
 import rateLimit from "express-rate-limit";
@@ -12,16 +11,32 @@ import {
   connectToDatabase,
   isDatabaseConnected,
 } from "./config/database.js";
-import { APP_NAME, REQUEST_ID_HEADER } from "./constants/app.constants.js";
+
+import {
+  APP_NAME,
+  JSON_BODY_LIMIT,
+  MAX_REQUEST_ID_LENGTH,
+  REQUEST_ID_HEADER,
+} from "./constants/app.constants.js";
+
 import {
   API_PREFIX,
   HEALTH_PATH,
   READINESS_PATH,
 } from "./constants/api.constants.js";
+
+import { ERROR_CODES } from "./common/errors/error-codes.js";
+import { ERROR_MESSAGES } from "./common/errors/error-messages.js";
+import { HTTP_STATUS } from "./common/errors/error-status.js";
 import { AppError } from "./common/errors/app-error.js";
+
 import { errorHandler } from "./common/errors/error-handler.js";
 import { logger } from "./common/logging/logger.js";
+
 import { notFoundMiddleware } from "./common/middleware/not-found.middleware.js";
+
+import { processPendingAttendanceDates } from "./modules/attendance/attendance.processor.js";
+
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { employeeRouter } from "./modules/employees/employee.routes.js";
 import { scheduleRouter } from "./modules/schedules/schedule.routes.js";
@@ -33,7 +48,9 @@ export const app = express();
 let databaseConnection: Promise<boolean> | undefined;
 
 async function ensureDatabaseConnection(): Promise<void> {
-  if (isDatabaseConnected()) return;
+  if (isDatabaseConnected()) {
+    return;
+  }
 
   if (!databaseConnection) {
     databaseConnection = connectToDatabase().catch((error: unknown) => {
@@ -42,12 +59,42 @@ async function ensureDatabaseConnection(): Promise<void> {
     });
   }
 
-  await databaseConnection;
+  try {
+    const connected = await databaseConnection;
+
+    if (!connected || !isDatabaseConnected()) {
+      databaseConnection = undefined;
+
+      throw new AppError(
+        ERROR_MESSAGES.DATABASE_UNAVAILABLE,
+        HTTP_STATUS.SERVICE_UNAVAILABLE,
+        ERROR_CODES.DATABASE_UNAVAILABLE,
+      );
+    }
+  } catch (error) {
+    databaseConnection = undefined;
+
+    if (error instanceof AppError) {
+      throw error;
+    }
+
+    throw new AppError(
+      ERROR_MESSAGES.DATABASE_UNAVAILABLE,
+      HTTP_STATUS.SERVICE_UNAVAILABLE,
+      ERROR_CODES.DATABASE_UNAVAILABLE,
+    );
+  }
 }
 
+const requireDatabase: RequestHandler = (_req, _res, next) => {
+  void ensureDatabaseConnection()
+    .then(() => next())
+    .catch(next);
+};
 
 app.disable("x-powered-by");
 
+// 1. Request ID and request logging
 app.use(
   pinoHttp({
     logger,
@@ -55,8 +102,10 @@ app.use(
       const incomingId = req.headers[REQUEST_ID_HEADER];
 
       const requestId =
-        typeof incomingId === "string" && incomingId.length <= 128
-          ? incomingId
+        typeof incomingId === "string" &&
+        incomingId.trim().length > 0 &&
+        incomingId.length <= MAX_REQUEST_ID_LENGTH
+          ? incomingId.trim()
           : randomUUID();
 
       res.setHeader(REQUEST_ID_HEADER, requestId);
@@ -66,8 +115,7 @@ app.use(
   }),
 );
 
-// Handle CORS before database connection.
-// This allows browser preflight requests without connecting to MongoDB.
+// 2. CORS
 app.use(
   cors({
     origin: (origin, callback) => {
@@ -78,9 +126,9 @@ app.use(
 
       callback(
         new AppError(
-          "Origin is not allowed by CORS.",
-          403,
-          "CORS_ORIGIN_NOT_ALLOWED",
+          ERROR_MESSAGES.CORS_ORIGIN_NOT_ALLOWED,
+          HTTP_STATUS.FORBIDDEN,
+          ERROR_CODES.CORS_ORIGIN_NOT_ALLOWED,
         ),
       );
     },
@@ -88,79 +136,31 @@ app.use(
   }),
 );
 
-// Connect to MongoDB after request logging and CORS.
-app.use((req, res, next) => {
-  void ensureDatabaseConnection()
-    .then(() => next())
-    .catch(next);
-});
-
+// 3. Security headers
 app.use(helmet());
 
-app.use(express.json({ limit: "1mb" }));
+// 4. JSON parsing
+app.use(express.json({ limit: JSON_BODY_LIMIT }));
 
-
-const apiRateLimiter = rateLimit({
-  windowMs: appConfig.apiRateLimit.windowMs,
-  limit: appConfig.apiRateLimit.maxRequests,
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-
-app.use(API_PREFIX, apiRateLimiter);
-
-app.use(`${API_PREFIX}/auth`, authRouter);
-app.use(`${API_PREFIX}/employees`, employeeRouter);
-app.use(`${API_PREFIX}/schedules`, scheduleRouter);
-app.use(`${API_PREFIX}/attendance`, attendanceRouter);
-app.use(
-  `${API_PREFIX}/employee/attendance`,
-  employeeAttendanceRouter,
-);
-
-// Vercel Cron: daily attendance processing.
-app.get("/api/cron/attendance", async (req, res, next) => {
-  try {
-    const cronSecret = process.env.CRON_SECRET;
-
-    if (!cronSecret) {
-      res.status(500).json({
-        success: false,
-        message: "CRON_SECRET is not configured.",
-      });
-      return;
-    }
-
-    if (req.headers.authorization !== `Bearer ${cronSecret}`) {
-      res.status(401).json({
-        success: false,
-        message: "Unauthorized.",
-      });
-      return;
-    }
-
-    await processPendingAttendanceDates();
-
-    res.status(200).json({
-      success: true,
-      message: "Attendance processing completed.",
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
+// 5. Application health
+// This endpoint does not require MongoDB.
 app.get(HEALTH_PATH, (_req, res) => {
-  res.status(200).json({
+  res.status(HTTP_STATUS.OK).json({
     status: "ok",
     service: APP_NAME,
   });
 });
 
+// 6. Database readiness
+// This endpoint reports dependency status without initiating a connection.
 app.get(READINESS_PATH, (_req, res) => {
   const databaseConnected = isDatabaseConnected();
 
-  res.status(databaseConnected ? 200 : 503).json({
+  res.status(
+    databaseConnected
+      ? HTTP_STATUS.OK
+      : HTTP_STATUS.SERVICE_UNAVAILABLE,
+  ).json({
     status: databaseConnected ? "ready" : "not_ready",
     service: APP_NAME,
     dependencies: {
@@ -169,8 +169,78 @@ app.get(READINESS_PATH, (_req, res) => {
   });
 });
 
-app.use(notFoundMiddleware);
-app.use(errorHandler);
+// 7. API rate limiting
+const apiRateLimiter = rateLimit({
+  windowMs: appConfig.apiRateLimit.windowMs,
+  limit: appConfig.apiRateLimit.maxRequests,
+  standardHeaders: true,
+  legacyHeaders: false,
 
+  handler: (_req, _res, next) => {
+    next(
+      new AppError(
+        ERROR_MESSAGES.RATE_LIMIT_EXCEEDED,
+        HTTP_STATUS.TOO_MANY_REQUESTS,
+        ERROR_CODES.RATE_LIMIT_EXCEEDED,
+      ),
+    );
+  },
+});
+
+// 8. Database connection for API requests
+app.use(API_PREFIX, apiRateLimiter, requireDatabase);
+
+// 9. API routes
+app.use(`${API_PREFIX}/auth`, authRouter);
+app.use(`${API_PREFIX}/employees`, employeeRouter);
+app.use(`${API_PREFIX}/schedules`, scheduleRouter);
+app.use(`${API_PREFIX}/attendance`, attendanceRouter);
+
+app.use(
+  `${API_PREFIX}/employee/attendance`,
+  employeeAttendanceRouter,
+);
+
+// 10. Scheduled attendance processing
+app.get(
+  "/api/cron/attendance",
+  requireDatabase,
+  async (req, res, next) => {
+    try {
+      const cronSecret = process.env.CRON_SECRET;
+
+      if (!cronSecret) {
+        throw new AppError(
+          ERROR_MESSAGES.CRON_SECRET_NOT_CONFIGURED,
+          HTTP_STATUS.INTERNAL_SERVER_ERROR,
+          ERROR_CODES.CRON_SECRET_NOT_CONFIGURED,
+        );
+      }
+
+      if (req.headers.authorization !== `Bearer ${cronSecret}`) {
+        throw new AppError(
+          ERROR_MESSAGES.UNAUTHENTICATED,
+          HTTP_STATUS.UNAUTHORIZED,
+          ERROR_CODES.UNAUTHENTICATED,
+        );
+      }
+
+      await processPendingAttendanceDates();
+
+      res.status(HTTP_STATUS.OK).json({
+        success: true,
+        message: "Attendance processing completed.",
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+// 11. Not-found middleware
+app.use(notFoundMiddleware);
+
+// 12. Central error handler
+app.use(errorHandler);
 
 export default app;

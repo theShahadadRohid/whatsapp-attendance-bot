@@ -1,4 +1,6 @@
+
 import { ZodError } from "zod";
+
 import { AppError } from "./app-error.js";
 import { ERROR_CODES } from "./error-codes.js";
 import { ERROR_MESSAGES } from "./error-messages.js";
@@ -28,6 +30,35 @@ function normalizeZodError(error: ZodError): NormalizedError {
   };
 }
 
+function normalizeJwtError(error: unknown): NormalizedError | null {
+  if (!(error instanceof Error)) {
+    return null;
+  }
+
+  if (error.name === "TokenExpiredError") {
+    return {
+      statusCode: HTTP_STATUS.UNAUTHORIZED,
+      code: ERROR_CODES.TOKEN_EXPIRED,
+      message: ERROR_MESSAGES.TOKEN_EXPIRED,
+      details: undefined,
+    };
+  }
+
+  if (
+    error.name === "JsonWebTokenError" ||
+    error.name === "NotBeforeError"
+  ) {
+    return {
+      statusCode: HTTP_STATUS.UNAUTHORIZED,
+      code: ERROR_CODES.INVALID_TOKEN,
+      message: ERROR_MESSAGES.INVALID_TOKEN,
+      details: undefined,
+    };
+  }
+
+  return null;
+}
+
 function isInvalidJsonError(error: unknown): boolean {
   return (
     error instanceof SyntaxError &&
@@ -55,6 +86,26 @@ function normalizeUnknownError(): NormalizedError {
   };
 }
 
+function normalizePayloadTooLargeError(
+  error: unknown,
+): NormalizedError | null {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "type" in error &&
+    error.type === "entity.too.large"
+  ) {
+    return {
+      statusCode: HTTP_STATUS.PAYLOAD_TOO_LARGE,
+      code: ERROR_CODES.PAYLOAD_TOO_LARGE,
+      message: ERROR_MESSAGES.PAYLOAD_TOO_LARGE,
+      details: undefined,
+    };
+  }
+
+  return null;
+}
+
 export function normalizeError(error: unknown): NormalizedError {
   if (error instanceof AppError) {
     return normalizeAppError(error);
@@ -64,9 +115,21 @@ export function normalizeError(error: unknown): NormalizedError {
     return normalizeZodError(error);
   }
 
+  const jwtError = normalizeJwtError(error);
+
+  if (jwtError) {
+    return jwtError;
+  }
+
   if (isInvalidJsonError(error)) {
     return normalizeInvalidJsonError();
   }
+
+  const payloadTooLargeError = normalizePayloadTooLargeError(error);
+
+if (payloadTooLargeError) {
+  return payloadTooLargeError;
+}
 
   const mongooseError = mapMongooseError(error);
 
