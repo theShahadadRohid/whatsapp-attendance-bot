@@ -31,7 +31,13 @@ apiRouter.use("/organizations", organizationMembershipRouter);
 
 // Organization application routes.
 apiRouter.use("/auth", authRouter);
-apiRouter.use("/schedules", scheduleRouter);
+
+apiRouter.use(
+  "/organizations/:organizationId/schedules",
+  scheduleRouter,
+);
+
+// Legacy attendance routes will be migrated separately.
 apiRouter.use("/attendance", attendanceRouter);
 
 // Employee self-service attendance routes.
