@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 
 import { authRouter } from "./modules/auth/auth.routes.js";
@@ -9,14 +8,16 @@ import { employeeAttendanceRouter } from "./modules/attendance/employee-attendan
 
 import platformAuthRouter from "./modules/platform/auth/platform-auth.routes.js";
 import platformUsersRouter from "./modules/platform/users/platform-user.routes.js";
+import platformOrganizationsRouter from "./modules/platform/organizations/platform-organization.routes.js";
 
 export const apiRouter = Router();
 
 // Platform routes
 apiRouter.use("/platform/auth", platformAuthRouter);
 apiRouter.use("/platform/users", platformUsersRouter);
+apiRouter.use("/platform/organizations", platformOrganizationsRouter);
 
-// Existing application routes
+// Existing organization application routes
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/employees", employeeRouter);
 apiRouter.use("/schedules", scheduleRouter);
