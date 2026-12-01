@@ -1,15 +1,18 @@
 
 import mongoose, { Types } from "mongoose";
-import { AppError } from "../../common/errors/app-error";
+
+import { AppError } from "../../common/errors/app-error.js";
+
 import {
   CompanyHoliday,
   CompanySchedule,
-} from "./schedule.model";
+} from "./schedule.model.js";
+
 import type {
   CreateHolidayPayload,
   UpdateCompanySchedulePayload,
   UpdateHolidayPayload,
-} from "./schedule.schema";
+} from "./schedule.schema.js";
 
 const COMPANY_SCHEDULE_KEY = "company";
 
@@ -22,36 +25,54 @@ function isDuplicateKeyError(error: unknown): boolean {
   );
 }
 
-function isValidObjectId(id: string): boolean {
-  return mongoose.isValidObjectId(id);
+function toOrganizationObjectId(organizationId: string): Types.ObjectId {
+  if (!mongoose.isValidObjectId(organizationId)) {
+    throw new AppError(
+      "Invalid organization ID.",
+      400,
+      "INVALID_ORGANIZATION_ID",
+    );
+  }
+
+  return new Types.ObjectId(organizationId);
 }
 
 /**
- * Returns the company-wide schedule.
- * Creates the default schedule if it does not exist.
+ * Returns the schedule belonging to one organization.
+ * Creates its default schedule if it does not exist.
  */
-export async function getCompanySchedule() {
-  const schedule = await CompanySchedule.findOneAndUpdate(
-    { key: COMPANY_SCHEDULE_KEY },
-    { $setOnInsert: { key: COMPANY_SCHEDULE_KEY } },
-{
-  returnDocument: "after",
-  upsert: true,
-  runValidators: true,
-  setDefaultsOnInsert: true,
-},
-  );
+export async function getCompanySchedule(organizationId: string) {
+  const organizationObjectId =
+    toOrganizationObjectId(organizationId);
 
-  return schedule;
+  return CompanySchedule.findOneAndUpdate(
+    {
+      organizationId: organizationObjectId,
+      key: COMPANY_SCHEDULE_KEY,
+    },
+    {
+      $setOnInsert: {
+        organizationId: organizationObjectId,
+        key: COMPANY_SCHEDULE_KEY,
+      },
+    },
+    {
+      returnDocument: "after",
+      upsert: true,
+      runValidators: true,
+      setDefaultsOnInsert: true,
+    },
+  );
 }
 
 /**
- * Updates the company-wide schedule.
+ * Updates one organization's schedule.
  */
 export async function updateCompanySchedule(
+  organizationId: string,
   input: UpdateCompanySchedulePayload,
 ) {
-  const schedule = await getCompanySchedule();
+  const schedule = await getCompanySchedule(organizationId);
 
   schedule.set(input);
 
@@ -59,14 +80,19 @@ export async function updateCompanySchedule(
 }
 
 /**
- * Creates a company holiday.
+ * Creates a holiday for one organization.
  */
 export async function createHoliday(
+  organizationId: string,
   input: CreateHolidayPayload,
   createdBy?: string,
 ) {
+  const organizationObjectId =
+    toOrganizationObjectId(organizationId);
+
   try {
     const existingHoliday = await CompanyHoliday.findOne({
+      organizationId: organizationObjectId,
       date: input.date,
     });
 
@@ -78,7 +104,8 @@ export async function createHoliday(
       );
     }
 
-    const holidayData = {
+    return await CompanyHoliday.create({
+      organizationId: organizationObjectId,
       date: input.date,
       name: input.name,
       ...(input.description !== undefined && {
@@ -87,9 +114,7 @@ export async function createHoliday(
       ...(createdBy && {
         createdBy: new Types.ObjectId(createdBy),
       }),
-    };
-
-    return await CompanyHoliday.create(holidayData);
+    });
   } catch (error) {
     if (error instanceof AppError) {
       throw error;
@@ -108,37 +133,60 @@ export async function createHoliday(
 }
 
 /**
- * Returns all company holidays, ordered by date.
+ * Lists holidays belonging to one organization.
  */
-export async function listHolidays() {
-  return CompanyHoliday.find().sort({ date: 1 });
+export async function listHolidays(organizationId: string) {
+  const organizationObjectId =
+    toOrganizationObjectId(organizationId);
+
+  return CompanyHoliday.find({
+    organizationId: organizationObjectId,
+  }).sort({ date: 1 });
 }
 
 /**
- * Returns a single holiday by ID.
+ * Gets a holiday only if it belongs to the requested organization.
  */
-export async function getHolidayById(id: string) {
-  if (!isValidObjectId(id)) {
-    throw new AppError("Invalid holiday ID.", 400, "INVALID_HOLIDAY_ID");
+export async function getHolidayById(
+  organizationId: string,
+  id: string,
+) {
+  const organizationObjectId =
+    toOrganizationObjectId(organizationId);
+
+  if (!mongoose.isValidObjectId(id)) {
+    throw new AppError(
+      "Invalid holiday ID.",
+      400,
+      "INVALID_HOLIDAY_ID",
+    );
   }
 
-  const holiday = await CompanyHoliday.findById(id);
+  const holiday = await CompanyHoliday.findOne({
+    _id: id,
+    organizationId: organizationObjectId,
+  });
 
   if (!holiday) {
-    throw new AppError("Holiday not found.", 404, "HOLIDAY_NOT_FOUND");
+    throw new AppError(
+      "Holiday not found.",
+      404,
+      "HOLIDAY_NOT_FOUND",
+    );
   }
 
   return holiday;
 }
 
 /**
- * Updates a holiday.
+ * Updates a holiday belonging to one organization.
  */
 export async function updateHoliday(
+  organizationId: string,
   id: string,
   input: UpdateHolidayPayload,
 ) {
-  const holiday = await getHolidayById(id);
+  const holiday = await getHolidayById(organizationId, id);
 
   holiday.set(input);
 
@@ -146,10 +194,13 @@ export async function updateHoliday(
 }
 
 /**
- * Deletes a holiday.
+ * Deletes a holiday belonging to one organization.
  */
-export async function deleteHoliday(id: string) {
-  const holiday = await getHolidayById(id);
+export async function deleteHoliday(
+  organizationId: string,
+  id: string,
+) {
+  const holiday = await getHolidayById(organizationId, id);
 
   await holiday.deleteOne();
 
