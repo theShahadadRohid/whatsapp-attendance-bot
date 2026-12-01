@@ -15,6 +15,10 @@ import {
   requirePlatformAuth,
 } from "./platform-auth.middleware.js";
 
+import type {
+  PlatformAuthenticatedRequest,
+} from "./platform-auth.types.js";
+
 const router = Router();
 
 router.post(
@@ -27,9 +31,11 @@ router.get(
   "/me",
   requirePlatformAuth,
   (req, res) => {
+    const authenticatedReq = req as PlatformAuthenticatedRequest;
+
     res.status(200).json({
       success: true,
-      data: req.platformAuth,
+      data: authenticatedReq.platformAuth,
     });
   },
 );
