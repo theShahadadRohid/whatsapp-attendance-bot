@@ -77,6 +77,35 @@ export const platformUserIdSchema = z.object({
   id: z.string().regex(/^[a-f\d]{24}$/i, "Invalid platform user ID."),
 });
 
+export const changePlatformPasswordSchema = z.object({
+  currentPassword: z
+    .string()
+    .min(1)
+    .max(128),
+
+  newPassword: z
+    .string()
+    .min(12)
+    .max(128),
+
+  confirmNewPassword: z
+    .string()
+    .min(1)
+    .max(128),
+}).strict().refine(
+  (value) => value.newPassword === value.confirmNewPassword,
+  {
+    message: "New password and confirmation do not match.",
+    path: ["confirmNewPassword"],
+  },
+).refine(
+  (value) => value.currentPassword !== value.newPassword,
+  {
+    message: "New password must be different from the current password.",
+    path: ["newPassword"],
+  },
+);
+
 export type CreatePlatformUserInput = z.infer<
   typeof createPlatformUserSchema
 >;
@@ -87,4 +116,8 @@ export type UpdatePlatformUserInput = z.infer<
 
 export type ListPlatformUsersInput = z.infer<
   typeof listPlatformUsersSchema
+>;
+
+export type ChangePlatformPasswordInput = z.infer<
+  typeof changePlatformPasswordSchema
 >;
