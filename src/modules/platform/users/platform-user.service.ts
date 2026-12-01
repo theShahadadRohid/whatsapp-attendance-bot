@@ -1,6 +1,11 @@
 
 import argon2 from "argon2";
 
+import { AppError } from "../../../common/errors/app-error.js";
+import { ERROR_CODES } from "../../../common/errors/error-codes.js";
+import { ERROR_MESSAGES } from "../../../common/errors/error-messages.js";
+import { HTTP_STATUS } from "../../../common/errors/error-status.js";
+
 import { PlatformUserModel } from "./platform-user.model.js";
 
 import {
@@ -9,6 +14,7 @@ import {
 } from "../permissions/platform-permissions.js";
 
 import type {
+  ChangePlatformPasswordInput,
   CreatePlatformUserInput,
   ListPlatformUsersInput,
   UpdatePlatformUserInput,
@@ -17,7 +23,6 @@ import type {
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
-
 
 export async function createPlatformUser(
   input: CreatePlatformUserInput,
@@ -41,7 +46,6 @@ export async function createPlatformUser(
     .select("-passwordHash")
     .lean();
 }
-
 
 export async function listPlatformUsers(
   input: ListPlatformUsersInput,
@@ -163,4 +167,70 @@ export async function setPlatformUserActiveStatus(
   )
     .select("-passwordHash")
     .lean();
+}
+
+export async function changePlatformPassword(
+  platformUserId: string,
+  input: ChangePlatformPasswordInput,
+) {
+  const platformUser = await PlatformUserModel.findById(
+    platformUserId,
+  ).select("+passwordHash");
+
+  if (!platformUser || !platformUser.isActive) {
+    throw new AppError(
+      ERROR_MESSAGES.INVALID_CREDENTIALS,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.INVALID_CREDENTIALS,
+    );
+  }
+
+  const passwordMatches = await argon2.verify(
+    platformUser.passwordHash,
+    input.currentPassword,
+  );
+
+  if (!passwordMatches) {
+    throw new AppError(
+      ERROR_MESSAGES.INVALID_CREDENTIALS,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.INVALID_CREDENTIALS,
+    );
+  }
+
+  const newPasswordHash = await argon2.hash(input.newPassword);
+  const currentTokenVersion = platformUser.tokenVersion ?? 0;
+
+  // Compare the existing password hash and token version to avoid
+  // overwriting a concurrent password change.
+  const result = await PlatformUserModel.updateOne(
+    {
+      _id: platformUserId,
+      passwordHash: platformUser.passwordHash,
+      $or: [
+        { tokenVersion: currentTokenVersion },
+        { tokenVersion: { $exists: false } },
+      ],
+    },
+    {
+      $set: {
+        passwordHash: newPasswordHash,
+      },
+      $inc: {
+        tokenVersion: 1,
+      },
+    },
+  );
+
+  if (result.modifiedCount !== 1) {
+    throw new AppError(
+      ERROR_MESSAGES.INVALID_CREDENTIALS,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.INVALID_CREDENTIALS,
+    );
+  }
+
+  return {
+    message: "Password changed successfully. Please log in again.",
+  };
 }
