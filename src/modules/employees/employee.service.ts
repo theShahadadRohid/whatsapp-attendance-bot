@@ -202,6 +202,14 @@ export async function createEmployee(
           { session },
         );
 
+        if (!employee) {
+          throw createEmployeeError(
+          ERROR_MESSAGES.INTERNAL_SERVER_ERROR,
+          HTTP_STATUS.INTERNAL_SERVER_ERROR,
+          ERROR_CODES.INTERNAL_SERVER_ERROR,
+          );
+        }
+
         await OrganizationMembershipModel.create(
           [
             {
@@ -253,6 +261,27 @@ export async function getEmployeeById(
     _id: id,
     organizationId,
   })
+    .select("+passwordHash")
+    .lean();
+
+  if (!employee) {
+    throw createEmployeeError(
+      ERROR_MESSAGES.EMPLOYEE_NOT_FOUND,
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.EMPLOYEE_NOT_FOUND,
+    );
+  }
+
+  const { passwordHash, ...safeEmployee } = employee;
+
+  return {
+    ...safeEmployee,
+    hasAccount: Boolean(passwordHash),
+  };
+}
+
+export async function getEmployeeByEmployeeId(id: string) {
+  const employee = await EmployeeModel.findById(id)
     .select("+passwordHash")
     .lean();
 

@@ -16,7 +16,7 @@ import { AppError } from "../../common/errors/app-error.js";
 import { ERROR_CODES } from "../../common/errors/error-codes.js";
 import { HTTP_STATUS } from "../../common/errors/error-status.js";
 
-import { getEmployeeById } from "../employees/employee.service.js";
+import { getEmployeeByEmployeeId } from "../employees/employee.service.js";
 
 export const login: RequestHandler = async (req, res, next) => {
   try {
@@ -86,7 +86,7 @@ export const getCurrentEmployee: RequestHandler = async (
       );
     }
 
-    const employee = await getEmployeeById(user.employeeId);
+    const employee = await getEmployeeByEmployeeId(user.employeeId);
 
     if (!employee.isActive) {
       throw new AppError(

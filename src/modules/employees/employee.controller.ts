@@ -1,7 +1,12 @@
-
 import type { RequestHandler } from "express";
 
+import type { AuthenticatedRequest } from "../auth/auth.types.js";
+
 import { AppError } from "../../common/errors/app-error.js";
+import { ERROR_CODES } from "../../common/errors/error-codes.js";
+import { ERROR_MESSAGES } from "../../common/errors/error-messages.js";
+import { HTTP_STATUS } from "../../common/errors/error-status.js";
+
 import {
   createEmployee,
   deactivateEmployee,
@@ -10,15 +15,49 @@ import {
   updateEmployee,
 } from "./employee.service.js";
 
+function getAdminId(req: AuthenticatedRequest): string {
+  const auth = req.auth;
+
+  if (!auth || auth.accountType !== "admin") {
+    throw new AppError(
+      ERROR_MESSAGES.UNAUTHENTICATED,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.UNAUTHENTICATED,
+    );
+  }
+
+  return auth.adminId;
+}
+
+function getOrganizationId(req: AuthenticatedRequest): string {
+  const organizationId = req.params.organizationId;
+
+  if (typeof organizationId !== "string" || !organizationId) {
+    throw new AppError(
+      ERROR_MESSAGES.ORGANIZATION_NOT_FOUND,
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.ORGANIZATION_NOT_FOUND,
+    );
+  }
+
+  return organizationId;
+}
+
 export const createEmployeeController: RequestHandler = async (
   req,
   res,
   next,
 ) => {
   try {
-    const employee = await createEmployee(req.body);
+    const authenticatedReq = req as AuthenticatedRequest;
 
-    res.status(201).json({
+    const employee = await createEmployee(
+      getOrganizationId(authenticatedReq),
+      getAdminId(authenticatedReq),
+      req.body,
+    );
+
+    res.status(HTTP_STATUS.CREATED).json({
       message: "Employee created successfully.",
       data: { employee },
     });
@@ -33,6 +72,8 @@ export const listEmployeesController: RequestHandler = async (
   next,
 ) => {
   try {
+    const authenticatedReq = req as AuthenticatedRequest;
+
     const includeInactive = req.query.includeInactive === "true";
 
     if (
@@ -41,19 +82,17 @@ export const listEmployeesController: RequestHandler = async (
       req.query.includeInactive !== "false"
     ) {
       throw new AppError(
-        "includeInactive must be true or false.",
-        400,
-        "INVALID_QUERY_PARAMETER",
+        ERROR_MESSAGES.VALIDATION_ERROR,
+        HTTP_STATUS.BAD_REQUEST,
+        ERROR_CODES.VALIDATION_ERROR,
       );
     }
 
-    const limit = req.query.limit === undefined
-      ? 20
-      : Number(req.query.limit);
+    const limit =
+      req.query.limit === undefined ? 20 : Number(req.query.limit);
 
-    const skip = req.query.skip === undefined
-      ? 0
-      : Number(req.query.skip);
+    const skip =
+      req.query.skip === undefined ? 0 : Number(req.query.skip);
 
     if (
       !Number.isInteger(limit) ||
@@ -63,19 +102,23 @@ export const listEmployeesController: RequestHandler = async (
       skip < 0
     ) {
       throw new AppError(
-        "Invalid pagination parameters.",
-        400,
-        "INVALID_PAGINATION",
+        ERROR_MESSAGES.VALIDATION_ERROR,
+        HTTP_STATUS.BAD_REQUEST,
+        ERROR_CODES.VALIDATION_ERROR,
       );
     }
 
-    const result = await listEmployees({
-      includeInactive,
-      limit,
-      skip,
-    });
+    const result = await listEmployees(
+      getOrganizationId(authenticatedReq),
+      getAdminId(authenticatedReq),
+      {
+        includeInactive,
+        limit,
+        skip,
+      },
+    );
 
-    res.status(200).json({
+    res.status(HTTP_STATUS.OK).json({
       message: "Employees retrieved successfully.",
       data: result,
     });
@@ -90,9 +133,15 @@ export const getEmployeeController: RequestHandler = async (
   next,
 ) => {
   try {
-    const employee = await getEmployeeById(req.params.id as string);
+    const authenticatedReq = req as AuthenticatedRequest;
 
-    res.status(200).json({
+    const employee = await getEmployeeById(
+      getOrganizationId(authenticatedReq),
+      getAdminId(authenticatedReq),
+      req.params.id as string,
+    );
+
+    res.status(HTTP_STATUS.OK).json({
       message: "Employee retrieved successfully.",
       data: { employee },
     });
@@ -107,12 +156,16 @@ export const updateEmployeeController: RequestHandler = async (
   next,
 ) => {
   try {
+    const authenticatedReq = req as AuthenticatedRequest;
+
     const employee = await updateEmployee(
+      getOrganizationId(authenticatedReq),
+      getAdminId(authenticatedReq),
       req.params.id as string,
       req.body,
     );
 
-    res.status(200).json({
+    res.status(HTTP_STATUS.OK).json({
       message: "Employee updated successfully.",
       data: { employee },
     });
@@ -127,9 +180,15 @@ export const deactivateEmployeeController: RequestHandler = async (
   next,
 ) => {
   try {
-    const employee = await deactivateEmployee(req.params.id as string);
+    const authenticatedReq = req as AuthenticatedRequest;
 
-    res.status(200).json({
+    const employee = await deactivateEmployee(
+      getOrganizationId(authenticatedReq),
+      getAdminId(authenticatedReq),
+      req.params.id as string,
+    );
+
+    res.status(HTTP_STATUS.OK).json({
       message: "Employee deactivated successfully.",
       data: { employee },
     });
@@ -137,23 +196,3 @@ export const deactivateEmployeeController: RequestHandler = async (
     next(error);
   }
 };
-
-// export const createEmployeeAccountController: RequestHandler = async (
-//   req,
-//   res,
-//   next,
-// ) => {
-//   try {
-//     const employee = await createEmployeeAccount(
-//       req.params.id as string,
-//       req.body.password,
-//     );
-
-//     res.status(201).json({
-//       message: "Employee login account created successfully.",
-//       data: { employee },
-//     });
-//   } catch (error) {
-//     next(error);
-//   }
-// };
