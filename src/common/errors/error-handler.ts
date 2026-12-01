@@ -1,8 +1,9 @@
 import type { ErrorRequestHandler } from "express";
-import { ZodError } from "zod";
-import { logger } from "../logging/logger.js";
 import { appConfig } from "../../config/app.config.js";
-import { AppError } from "./app-error.js";
+import { logger } from "../logging/logger.js";
+
+import { normalizeError } from "./error-normalizer.js";
+import { REQUEST_ID_HEADER } from "../../constants/app.constants.js";
 
 export const errorHandler: ErrorRequestHandler = (
   error: unknown,
@@ -15,47 +16,44 @@ export const errorHandler: ErrorRequestHandler = (
     return;
   }
 
-  let statusCode = 500;
-  let code = "INTERNAL_SERVER_ERROR";
-  let message = "An unexpected error occurred.";
-  let details: Array<{ path: string; message: string }> | undefined;
+  const normalizedError = normalizeError(error);
 
-  if (error instanceof AppError) {
-    statusCode = error.statusCode;
-    code = error.code;
-    message = error.message;
-  } else if (error instanceof ZodError) {
-    statusCode = 400;
-    code = "VALIDATION_ERROR";
-    message = "Request validation failed.";
-
-    details = error.issues.map((issue) => ({
-      path: issue.path.map(String).join("."),
-      message: issue.message,
-    }));
-  } else if (error instanceof SyntaxError && "body" in error) {
-    statusCode = 400;
-    code = "INVALID_JSON";
-    message = "The request body contains invalid JSON.";
-  }
+  const requestIdValue = res.getHeader(REQUEST_ID_HEADER);
+  const requestId =
+    typeof requestIdValue === "string"
+      ? requestIdValue
+      : "unknown";
 
   logger.error(
     {
       err: error,
-      statusCode,
-      code,
+      statusCode: normalizedError.statusCode,
+      code: normalizedError.code,
+      requestId,
     },
     "Request failed",
   );
 
-  res.status(statusCode).json({
+  const response = {
+    success: false as const,
     error: {
-      code,
-      message,
-      ...(details ? { details } : {}),
+      code: normalizedError.code,
+      message: normalizedError.message,
+      ...(normalizedError.details?.length
+        ? { details: normalizedError.details }
+        : {}),
     },
-    ...(appConfig.environment !== "production" && error instanceof Error
-      ? { debugMessage: error.message }
-      : {}),
-  });
+    meta: {
+      requestId,
+    },
+  };
+
+  res.status(normalizedError.statusCode).json(response);
+
+  if (appConfig.environment !== "production") {
+    logger.debug(
+      { requestId, originalError: error },
+      "Development error details",
+    );
+  }
 };

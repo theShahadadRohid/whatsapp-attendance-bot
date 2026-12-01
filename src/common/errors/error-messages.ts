@@ -8,6 +8,7 @@ export const ERROR_MESSAGES = {
   RATE_LIMIT_EXCEEDED: "Too many requests. Please try again later.",
   INTERNAL_SERVER_ERROR: "An unexpected error occurred.",
   SERVICE_UNAVAILABLE: "The service is temporarily unavailable.",
+  ROUTE_NOT_FOUND: "The requested API endpoint was not found.",
 
   // Authentication
   UNAUTHENTICATED: "Authentication is required.",
