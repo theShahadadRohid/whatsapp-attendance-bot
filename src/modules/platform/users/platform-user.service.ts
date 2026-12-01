@@ -18,6 +18,7 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+
 export async function createPlatformUser(
   input: CreatePlatformUserInput,
 ) {
@@ -36,11 +37,11 @@ export async function createPlatformUser(
     isActive: true,
   });
 
-  const safeUser = platformUser.toObject();
-  delete safeUser.passwordHash;
-
-  return safeUser;
+  return PlatformUserModel.findById(platformUser._id)
+    .select("-passwordHash")
+    .lean();
 }
+
 
 export async function listPlatformUsers(
   input: ListPlatformUsersInput,
