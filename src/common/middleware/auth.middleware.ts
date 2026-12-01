@@ -1,15 +1,21 @@
 
 import type { RequestHandler } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
+
 import { EmployeeModel } from "../../modules/employees/employee.model.js";
-import { AppError } from "../../common/errors/app-error.js";
-import { env } from "../../config/env.js";
-import { APP_NAME } from "../../constants/app.constants.js";
 import {
   ADMIN_ROLES,
-  type AdminRole
+  type AdminRole,
 } from "../../modules/auth/admin.model.js";
 import type { AuthenticatedRequest } from "../../modules/auth/auth.types.js";
+
+import { AppError } from "../errors/app-error.js";
+import { ERROR_CODES } from "../errors/error-codes.js";
+import { ERROR_MESSAGES } from "../errors/error-messages.js";
+import { HTTP_STATUS } from "../errors/error-status.js";
+
+import { env } from "../../config/env.js";
+import { APP_NAME } from "../../constants/app.constants.js";
 
 interface AdminAccessTokenPayload extends JwtPayload {
   sub: string;
@@ -24,105 +30,127 @@ interface EmployeeAccessTokenPayload extends JwtPayload {
   tokenVersion: number;
 }
 
-// Admin authentication
-export const requireAuth: RequestHandler = (req, _res, next) => {
-  const authenticatedReq = req as AuthenticatedRequest;
-  const authorization = req.headers.authorization;
+function createAuthenticationError(): AppError {
+  return new AppError(
+    ERROR_MESSAGES.UNAUTHENTICATED,
+    HTTP_STATUS.UNAUTHORIZED,
+    ERROR_CODES.UNAUTHENTICATED,
+  );
+}
 
-  if (!authorization?.startsWith("Bearer ")) {
-    return next(
-      new AppError("Authentication required.", 401, "UNAUTHENTICATED")
+function createInvalidTokenError(error?: unknown): AppError {
+  const isExpired =
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    error.name === "TokenExpiredError";
+
+  if (isExpired) {
+    return new AppError(
+      ERROR_MESSAGES.TOKEN_EXPIRED,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.TOKEN_EXPIRED,
     );
+  }
+
+  return new AppError(
+    ERROR_MESSAGES.INVALID_TOKEN,
+    HTTP_STATUS.UNAUTHORIZED,
+    ERROR_CODES.INVALID_TOKEN,
+  );
+}
+
+function verifyAccessToken(token: string): string | JwtPayload {
+  return jwt.verify(token, env.JWT_SECRET, {
+    issuer: APP_NAME,
+    audience: APP_NAME,
+  });
+}
+
+function getBearerToken(authorization?: string): string | null {
+  if (!authorization?.startsWith("Bearer ")) {
+    return null;
   }
 
   const token = authorization.slice("Bearer ".length).trim();
 
+  return token || null;
+}
+
+// Admin authentication
+export const requireAuth: RequestHandler = (req, _res, next) => {
+  const authenticatedReq = req as AuthenticatedRequest;
+  const token = getBearerToken(req.headers.authorization);
+
   if (!token) {
-    return next(
-      new AppError("Authentication required.", 401, "UNAUTHENTICATED")
-    );
+    return next(createAuthenticationError());
   }
+
+  let decoded: string | JwtPayload;
 
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET, {
-      issuer: APP_NAME,
-      audience: APP_NAME
-    });
-
-    if (
-      typeof decoded === "string" ||
-      !decoded.sub ||
-      decoded.accountType !== "admin" ||
-      typeof decoded.role !== "string" ||
-      !ADMIN_ROLES.includes(decoded.role as AdminRole)
-    ) {
-      return next(
-        new AppError("Invalid access token.", 401, "INVALID_ACCESS_TOKEN")
-      );
-    }
-
-    const payload = decoded as AdminAccessTokenPayload;
-
-    authenticatedReq.auth = {
-      accountType: "admin",
-      adminId: payload.sub,
-      role: payload.role
-    };
-
-    next();
-  } catch {
-    next(
-      new AppError(
-        "Invalid or expired access token.",
-        401,
-        "INVALID_ACCESS_TOKEN"
-      )
-    );
+    decoded = verifyAccessToken(token);
+  } catch (error) {
+    return next(createInvalidTokenError(error));
   }
+
+  if (
+    typeof decoded === "string" ||
+    typeof decoded.sub !== "string" ||
+    !decoded.sub ||
+    decoded.accountType !== "admin" ||
+    typeof decoded.role !== "string" ||
+    !ADMIN_ROLES.includes(decoded.role as AdminRole)
+  ) {
+    return next(createInvalidTokenError());
+  }
+
+  const payload = decoded as AdminAccessTokenPayload;
+
+  authenticatedReq.auth = {
+    accountType: "admin",
+    adminId: payload.sub,
+    role: payload.role,
+  };
+
+  next();
 };
 
+// Employee authentication
 export const requireEmployeeAuth: RequestHandler = async (
   req,
   _res,
   next,
 ) => {
   const authenticatedReq = req as AuthenticatedRequest;
-  const authorization = req.headers.authorization;
-
-  if (!authorization?.startsWith("Bearer ")) {
-    return next(
-      new AppError("Authentication required.", 401, "UNAUTHENTICATED"),
-    );
-  }
-
-  const token = authorization.slice("Bearer ".length).trim();
+  const token = getBearerToken(req.headers.authorization);
 
   if (!token) {
-    return next(
-      new AppError("Authentication required.", 401, "UNAUTHENTICATED"),
-    );
+    return next(createAuthenticationError());
   }
 
+  let decoded: string | JwtPayload;
+
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET, {
-      issuer: APP_NAME,
-      audience: APP_NAME,
-    });
+    decoded = verifyAccessToken(token);
+  } catch (error) {
+    return next(createInvalidTokenError(error));
+  }
 
-    if (
-      typeof decoded === "string" ||
-      !decoded.sub ||
-      decoded.accountType !== "employee" ||
-      decoded.role !== "employee" ||
-      !Number.isInteger(decoded.tokenVersion)
-    ) {
-      return next(
-        new AppError("Invalid access token.", 401, "INVALID_ACCESS_TOKEN"),
-      );
-    }
+  if (
+    typeof decoded === "string" ||
+    typeof decoded.sub !== "string" ||
+    !decoded.sub ||
+    decoded.accountType !== "employee" ||
+    decoded.role !== "employee" ||
+    !Number.isInteger(decoded.tokenVersion)
+  ) {
+    return next(createInvalidTokenError());
+  }
 
-    const payload = decoded as EmployeeAccessTokenPayload;
+  const payload = decoded as EmployeeAccessTokenPayload;
 
+  try {
     const employee = await EmployeeModel.findById(payload.sub)
       .select("isActive tokenVersion")
       .lean();
@@ -130,9 +158,9 @@ export const requireEmployeeAuth: RequestHandler = async (
     if (!employee || !employee.isActive) {
       return next(
         new AppError(
-          "Employee account is unavailable.",
-          401,
-          "EMPLOYEE_UNAVAILABLE",
+          ERROR_MESSAGES.EMPLOYEE_INACTIVE,
+          HTTP_STATUS.UNAUTHORIZED,
+          ERROR_CODES.EMPLOYEE_INACTIVE,
         ),
       );
     }
@@ -140,9 +168,9 @@ export const requireEmployeeAuth: RequestHandler = async (
     if ((employee.tokenVersion ?? 0) !== payload.tokenVersion) {
       return next(
         new AppError(
-          "Your session has expired. Please log in again.",
-          401,
-          "SESSION_INVALIDATED",
+          ERROR_MESSAGES.TOKEN_EXPIRED,
+          HTTP_STATUS.UNAUTHORIZED,
+          ERROR_CODES.TOKEN_EXPIRED,
         ),
       );
     }
@@ -154,31 +182,31 @@ export const requireEmployeeAuth: RequestHandler = async (
     };
 
     next();
-  } catch {
-    next(
-      new AppError(
-        "Invalid or expired access token.",
-        401,
-        "INVALID_ACCESS_TOKEN",
-      ),
-    );
+  } catch (error) {
+    next(error);
   }
 };
 
 // Super Admin authorization
-export const requireSuperAdmin: RequestHandler = (req, _res, next) => {
+export const requireSuperAdmin: RequestHandler = (
+  req,
+  _res,
+  next,
+) => {
   const authenticatedReq = req as AuthenticatedRequest;
   const user = authenticatedReq.auth;
 
   if (!user) {
-    return next(
-      new AppError("Authentication required.", 401, "UNAUTHENTICATED")
-    );
+    return next(createAuthenticationError());
   }
 
   if (user.role !== "super_admin") {
     return next(
-      new AppError("Insufficient permissions.", 403, "FORBIDDEN")
+      new AppError(
+        ERROR_MESSAGES.PERMISSION_DENIED,
+        HTTP_STATUS.FORBIDDEN,
+        ERROR_CODES.PERMISSION_DENIED,
+      ),
     );
   }
 
