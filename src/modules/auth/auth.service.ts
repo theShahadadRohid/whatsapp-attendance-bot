@@ -108,7 +108,7 @@ export async function loginEmployee(input: EmployeeLoginInput) {
     subject: employee.id,
     issuer: APP_NAME,
     audience: APP_NAME,
-    expiresIn: "15m",
+    expiresIn: "30m",
   },
 );
 
@@ -123,6 +123,15 @@ export async function loginEmployee(input: EmployeeLoginInput) {
       designation: employee.designation,
       phoneNumber: employee.phoneNumber,
       officialEmail: employee.officialEmail,
+      employmentType: employee.employmentType,
+      ...(employee.employmentType === "remote" && employee.homeLocation
+        ? {
+            homeLocation: {
+              latitude: employee.homeLocation.latitude,
+              longitude: employee.homeLocation.longitude,
+            },
+          }
+        : {}),
       mustChangePassword: employee.mustChangePassword,
     },
   };

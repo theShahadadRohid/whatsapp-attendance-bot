@@ -92,6 +92,14 @@ export const getCurrentEmployee: RequestHandler = async (
         officialEmail: employee.officialEmail,
         phoneNumber: employee.phoneNumber,
         employmentType: employee.employmentType,
+        ...(employee.employmentType === "remote" && employee.homeLocation
+          ? {
+              homeLocation: {
+                latitude: employee.homeLocation.latitude,
+                longitude: employee.homeLocation.longitude,
+              },
+            }
+          : {}),
         department: employee.department,
         mustChangePassword: employee.mustChangePassword,
       },
