@@ -17,3 +17,10 @@ export interface ApiErrorResponse {
     requestId: string;
   };
 }
+
+export interface NormalizedError {
+  statusCode: number;
+  code: string;
+  message: string;
+  details: ErrorDetail[] | undefined;
+}
