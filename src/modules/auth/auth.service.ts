@@ -7,6 +7,7 @@ import type {
   LoginInput,
   EmployeeLoginInput,
   ChangeEmployeePasswordInput,
+  ChangeAdminPasswordInput,
 } from "./auth.schema.js";
 
 import type { AdminOrganizationContext } from "./auth.types.js";
@@ -304,5 +305,72 @@ export async function logoutAdmin(adminId: string) {
 
   return {
     message: "Logged out successfully.",
+  };
+}
+
+export async function changeAdminPassword(
+  adminId: string,
+  input: ChangeAdminPasswordInput,
+) {
+  const admin = await AdminModel.findById(adminId).select("+passwordHash");
+
+  if (!admin || !admin.isActive || !admin.passwordHash) {
+    throw new AppError(
+      ERROR_MESSAGES.UNAUTHENTICATED,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.UNAUTHENTICATED,
+    );
+  }
+
+  const currentPasswordMatches = await argon2.verify(
+    admin.passwordHash,
+    input.currentPassword,
+  );
+
+  if (!currentPasswordMatches) {
+    throw new AppError(
+      ERROR_MESSAGES.INCORRECT_CURRENT_PASSWORD,
+      HTTP_STATUS.BAD_REQUEST,
+      ERROR_CODES.INCORRECT_CURRENT_PASSWORD,
+    );
+  }
+
+  const passwordUnchanged = await argon2.verify(
+    admin.passwordHash,
+    input.newPassword,
+  );
+
+  if (passwordUnchanged) {
+    throw new AppError(
+      ERROR_MESSAGES.PASSWORD_UNCHANGED,
+      HTTP_STATUS.BAD_REQUEST,
+      ERROR_CODES.PASSWORD_UNCHANGED,
+    );
+  }
+
+  const passwordHash = await argon2.hash(input.newPassword);
+
+  const result = await AdminModel.updateOne(
+    {
+      _id: adminId,
+      passwordHash: admin.passwordHash,
+      isActive: true,
+    },
+    {
+      $set: { passwordHash },
+      $inc: { tokenVersion: 1 },
+    },
+  );
+
+  if (result.modifiedCount !== 1) {
+    throw new AppError(
+      ERROR_MESSAGES.PASSWORD_UPDATE_CONFLICT,
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.PASSWORD_UPDATE_CONFLICT,
+    );
+  }
+
+  return {
+    message: RESPONSE_MESSAGES.PASSWORD_CHANGED,
   };
 }
