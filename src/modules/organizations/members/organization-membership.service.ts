@@ -6,6 +6,9 @@ import { ERROR_CODES } from "../../../common/errors/error-codes.js";
 import { ERROR_MESSAGES } from "../../../common/errors/error-messages.js";
 import { HTTP_STATUS } from "../../../common/errors/error-status.js";
 
+import { hasOrganizationPermission } from "../../../constants/permissions.js";
+import type { OrganizationPermission } from "../../../constants/permissions.js";
+
 import { AdminModel } from "../../auth/admin.model.js";
 import { EmployeeModel } from "../../employees/employee.model.js";
 import { PlatformOrganizationModel } from "../../platform/organizations/platform-organization.model.js";
@@ -21,9 +24,10 @@ import type {
   ListOrganizationMembershipsInput,
 } from "./organization-membership.schema.js";
 
-async function assertOrganizationAdminAccess(
+async function assertOrganizationPermission(
   organizationId: string,
   adminId: string,
+  requiredPermission: OrganizationPermission,
 ) {
   const admin = await AdminModel.findById(adminId)
     .select("_id isActive")
@@ -42,10 +46,18 @@ async function assertOrganizationAdminAccess(
     memberType: "admin",
     memberId: adminId,
     status: "active",
-    role: { $in: ["owner", "admin"] },
-  }).lean();
+  })
+    .select("_id role permissions")
+    .lean();
 
-  if (!membership) {
+  if (
+    !membership ||
+    !hasOrganizationPermission(
+      membership.role,
+      membership.permissions,
+      requiredPermission,
+    )
+  ) {
     throw new AppError(
       ERROR_MESSAGES.PERMISSION_DENIED,
       HTTP_STATUS.FORBIDDEN,
@@ -156,9 +168,10 @@ export async function createOrganizationMembership(
     );
   }
 
-  const actorMembership = await assertOrganizationAdminAccess(
+  const actorMembership = await assertOrganizationPermission(
     input.organizationId,
     adminId,
+    "organization.members.manage",
   );
 
   // Only the organization owner can add other admin accounts.
@@ -225,9 +238,10 @@ export async function listOrganizationMemberships(
 ) {
   await getOrganizationOrThrow(input.organizationId);
 
-  await assertOrganizationAdminAccess(
+  await assertOrganizationPermission(
     input.organizationId,
     adminId,
+    "organization.members.view",
   );
 
   const filter = {
@@ -296,9 +310,10 @@ export async function updateOrganizationMembership(
     );
   }
 
-  const actorMembership = await assertOrganizationAdminAccess(
+  const actorMembership = await assertOrganizationPermission(
     organizationId,
     adminId,
+    "organization.members.manage",
   );
 
   if (!Types.ObjectId.isValid(membershipId)) {
