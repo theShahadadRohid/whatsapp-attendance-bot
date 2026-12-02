@@ -47,7 +47,7 @@ function isPlatformTokenPayload(
   accountType: "platform";
   role: (typeof PLATFORM_ROLES)[number];
   sub: string;
-  tokenVersion?: number;
+  tokenVersion: number;
 } {
   return (
     typeof payload !== "string" &&
@@ -57,9 +57,8 @@ function isPlatformTokenPayload(
     PLATFORM_ROLES.includes(
       payload.role as (typeof PLATFORM_ROLES)[number],
     ) &&
-    (payload.tokenVersion === undefined ||
-      (Number.isInteger(payload.tokenVersion) &&
-        payload.tokenVersion >= 0))
+    Number.isInteger(payload.tokenVersion) &&
+    payload.tokenVersion >= 0
   );
 }
 
@@ -92,11 +91,15 @@ export const requirePlatformAuth: RequestHandler = async (
       throw unauthorized();
     }
 
-    // Tokens issued before tokenVersion was introduced are version 0.
-    const currentTokenVersion = platformUser.tokenVersion ?? 0;
-    const tokenVersion = decoded.tokenVersion ?? 0;
+    // The token role must match the user's current database role.
+    if (decoded.role !== platformUser.role) {
+      throw unauthorized();
+    }
 
-    if (tokenVersion !== currentTokenVersion) {
+    // Every platform token must contain the current token version.
+    const currentTokenVersion = platformUser.tokenVersion ?? 0;
+
+    if (decoded.tokenVersion !== currentTokenVersion) {
       throw unauthorized();
     }
 
