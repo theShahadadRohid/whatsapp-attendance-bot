@@ -1,6 +1,8 @@
 
 import { z } from "zod";
 
+import { ORGANIZATION_PERMISSIONS } from "../../../constants/permissions.js";
+
 import {
   ORGANIZATION_MEMBER_ROLES,
   ORGANIZATION_MEMBER_TYPES,
@@ -11,15 +13,11 @@ const objectIdSchema = z
   .string()
   .regex(/^[a-f\d]{24}$/i, "Invalid MongoDB ID.");
 
-const permissionSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(100);
+const permissionSchema = z.enum(ORGANIZATION_PERMISSIONS);
 
 const permissionsSchema = z
   .array(permissionSchema)
-  .max(100)
+  .max(ORGANIZATION_PERMISSIONS.length)
   .refine(
     (permissions) => new Set(permissions).size === permissions.length,
     {
@@ -40,7 +38,17 @@ const adminMembershipSchema = z
     permissions: permissionsSchema.optional(),
     status: membershipStatusSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (value) =>
+      value.role === "moderator" ||
+      !value.permissions ||
+      value.permissions.length === 0,
+    {
+      message: "Custom permissions can only be assigned to moderators.",
+      path: ["permissions"],
+    },
+  );
 
 const employeeMembershipSchema = z
   .object({
@@ -59,7 +67,8 @@ export const createOrganizationMembershipSchema =
 
 export const updateOrganizationMembershipSchema = z
   .object({
-    role: z.enum(ORGANIZATION_MEMBER_ROLES).optional(),
+    // Owner cannot be assigned or transferred through this endpoint.
+    role: z.enum(["admin", "moderator", "employee"]).optional(),
     permissions: permissionsSchema.optional(),
     status: membershipStatusSchema.optional(),
   })
