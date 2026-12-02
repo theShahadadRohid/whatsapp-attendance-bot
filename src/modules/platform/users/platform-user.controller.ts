@@ -18,13 +18,29 @@ import {
 
 import type { PlatformAuthenticatedRequest } from "../auth/platform-auth.types.js";
 
+function getPlatformActor(req: Parameters<RequestHandler>[0]) {
+  const authenticatedReq = req as PlatformAuthenticatedRequest;
+
+  return authenticatedReq.platformAuth ?? null;
+}
+
 export const createPlatformUserController: RequestHandler = async (
   req,
   res,
   next,
 ) => {
   try {
-    const platformUser = await createPlatformUser(req.body);
+    const actor = getPlatformActor(req);
+
+    if (!actor) {
+      res.status(401).json({
+        success: false,
+        message: "Platform authentication required.",
+      });
+      return;
+    }
+
+    const platformUser = await createPlatformUser(req.body, actor);
 
     res.status(201).json({
       success: true,
@@ -85,8 +101,22 @@ export const updatePlatformUserController: RequestHandler = async (
   next,
 ) => {
   try {
+    const actor = getPlatformActor(req);
+
+    if (!actor) {
+      res.status(401).json({
+        success: false,
+        message: "Platform authentication required.",
+      });
+      return;
+    }
+
     const { id } = platformUserIdSchema.parse(req.params);
-    const platformUser = await updatePlatformUser(id, req.body);
+    const platformUser = await updatePlatformUser(
+      id,
+      req.body,
+      actor,
+    );
 
     if (!platformUser) {
       res.status(404).json({
@@ -145,10 +175,9 @@ export const changePlatformPasswordController: RequestHandler = async (
   next,
 ) => {
   try {
-    const authenticatedReq = req as PlatformAuthenticatedRequest;
-    const platformUserId = authenticatedReq.platformAuth?.platformUserId;
+    const actor = getPlatformActor(req);
 
-    if (!platformUserId) {
+    if (!actor) {
       res.status(401).json({
         success: false,
         message: "Platform authentication required.",
@@ -157,7 +186,7 @@ export const changePlatformPasswordController: RequestHandler = async (
     }
 
     const result = await changePlatformPassword(
-      platformUserId,
+      actor.platformUserId,
       req.body,
     );
 
