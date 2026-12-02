@@ -2,6 +2,8 @@
 import type { Request, Response, NextFunction } from "express";
 
 import { AppError } from "../../common/errors/app-error.js";
+import { APP_TIME_ZONE } from "../../constants/app.constants.js";
+import { PlatformOrganizationModel } from "../platform/organizations/platform-organization.model.js";
 import type { AuthenticatedRequest } from "../auth/auth.types.js";
 
 import {
@@ -35,6 +37,31 @@ function getOrganizationContext(req: Request) {
   };
 }
 
+async function getScheduleResponse(
+  organizationId: string,
+  schedule: Awaited<ReturnType<typeof getCompanySchedule>>,
+) {
+  const organization = await PlatformOrganizationModel.findById(
+    organizationId,
+  )
+    .select("settings.timezone")
+    .lean()
+    .exec();
+
+  if (!organization) {
+    throw new AppError(
+      "Organization not found.",
+      404,
+      "ORGANIZATION_NOT_FOUND",
+    );
+  }
+
+  return {
+    ...schedule.toObject(),
+    timeZone: organization.settings?.timezone || APP_TIME_ZONE,
+  };
+}
+
 // --------------------------------------------------
 // ORGANIZATION SCHEDULE
 // --------------------------------------------------
@@ -48,10 +75,14 @@ export async function getScheduleHandler(
     const { organizationId } = getOrganizationContext(req);
 
     const schedule = await getCompanySchedule(organizationId);
+    const scheduleData = await getScheduleResponse(
+      organizationId,
+      schedule,
+    );
 
     res.status(200).json({
       message: "Organization schedule retrieved successfully.",
-      data: { schedule },
+      data: { schedule: scheduleData },
     });
   } catch (error) {
     next(error);
@@ -71,9 +102,14 @@ export async function updateScheduleHandler(
       req.body,
     );
 
+    const scheduleData = await getScheduleResponse(
+      organizationId,
+      schedule,
+    );
+
     res.status(200).json({
       message: "Organization schedule updated successfully.",
-      data: { schedule },
+      data: { schedule: scheduleData },
     });
   } catch (error) {
     next(error);
