@@ -42,3 +42,19 @@ export const ORGANIZATION_ROLE_DEFAULT_PERMISSIONS = {
   OrganizationMemberRole,
   readonly OrganizationPermission[]
 >;
+
+export function hasOrganizationPermission(
+  role: OrganizationMemberRole,
+  permissions: readonly string[] | undefined,
+  requiredPermission: OrganizationPermission,
+): boolean {
+  if (role === "owner" || role === "admin") {
+    return true;
+  }
+
+  if (role === "moderator") {
+    return permissions?.includes(requiredPermission) ?? false;
+  }
+
+  return false;
+}

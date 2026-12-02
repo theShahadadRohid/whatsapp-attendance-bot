@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 
 import { requireAuth } from "../../../common/middleware/auth.middleware.js";
@@ -16,15 +15,11 @@ import {
 
 export const organizationMembershipRouter = Router();
 
-// All membership routes require verified organization access.
-organizationMembershipRouter.use(
-  requireAuth,
-  requireOrganizationAccess,
-);
-
 // List organization members.
 organizationMembershipRouter.get(
   "/:organizationId/members",
+  requireAuth,
+  requireOrganizationAccess,
   requireOrganizationPermission("organization.members.view"),
   listOrganizationMembershipsController,
 );
@@ -32,6 +27,8 @@ organizationMembershipRouter.get(
 // Add an organization member.
 organizationMembershipRouter.post(
   "/:organizationId/members",
+  requireAuth,
+  requireOrganizationAccess,
   requireOrganizationPermission("organization.members.manage"),
   createOrganizationMembershipController,
 );
@@ -39,6 +36,8 @@ organizationMembershipRouter.post(
 // Update an organization membership.
 organizationMembershipRouter.patch(
   "/:organizationId/members/:membershipId",
+  requireAuth,
+  requireOrganizationAccess,
   requireOrganizationPermission("organization.members.manage"),
   validateBody(updateOrganizationMembershipSchema),
   updateOrganizationMembershipController,
