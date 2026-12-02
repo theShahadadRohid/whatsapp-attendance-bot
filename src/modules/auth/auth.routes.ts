@@ -7,6 +7,7 @@ import {
   getCurrentEmployee,
   login,
   changeEmployeePasswordController,
+  logoutAdminController,
 } from "./auth.controller.js";
 
 import {
@@ -27,6 +28,7 @@ const authRouter = Router();
 // Admin authentication.
 authRouter.post("/login", validateBody(loginSchema), login);
 authRouter.get("/me", requireAuth, getCurrentAdmin);
+authRouter.post("/logout", requireAuth, logoutAdminController);
 
 // Employee authentication.
 authRouter.post(
