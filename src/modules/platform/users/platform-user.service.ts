@@ -13,6 +13,8 @@ import {
   type PlatformPermission,
 } from "../permissions/platform-permissions.js";
 
+import type { AuthenticatedPlatformUser } from "../auth/platform-auth.types.js";
+
 import type {
   ChangePlatformPasswordInput,
   CreatePlatformUserInput,
@@ -24,21 +26,68 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function permissionDenied(): AppError {
+  return new AppError(
+    ERROR_MESSAGES.PERMISSION_DENIED,
+    HTTP_STATUS.FORBIDDEN,
+    ERROR_CODES.PERMISSION_DENIED,
+  );
+}
+
+function resolvePermissions(
+  requestedPermissions: readonly PlatformPermission[],
+  actor: AuthenticatedPlatformUser,
+): PlatformPermission[] {
+  if (actor.role === "platform_owner") {
+    return [...requestedPermissions];
+  }
+
+  const allowedPermissions = new Set(actor.permissions);
+
+  if (
+    requestedPermissions.some(
+      (permission) => !allowedPermissions.has(permission),
+    )
+  ) {
+    throw permissionDenied();
+  }
+
+  return [...requestedPermissions];
+}
+
+function getDefaultPermissionsForActor(
+  role: "platform_admin" | "platform_support",
+  actor: AuthenticatedPlatformUser,
+): PlatformPermission[] {
+  const defaults = PLATFORM_ROLE_DEFAULT_PERMISSIONS[role];
+
+  if (actor.role === "platform_owner") {
+    return [...defaults];
+  }
+
+  const allowedPermissions = new Set(actor.permissions);
+
+  return defaults.filter((permission) =>
+    allowedPermissions.has(permission),
+  );
+}
+
 export async function createPlatformUser(
   input: CreatePlatformUserInput,
+  actor: AuthenticatedPlatformUser,
 ) {
   const passwordHash = await argon2.hash(input.password);
 
-  const permissions =
-    input.permissions ??
-    PLATFORM_ROLE_DEFAULT_PERMISSIONS[input.role];
+  const permissions = input.permissions
+    ? resolvePermissions(input.permissions, actor)
+    : getDefaultPermissionsForActor(input.role, actor);
 
   const platformUser = await PlatformUserModel.create({
     fullName: input.fullName,
     email: input.email,
     passwordHash,
     role: input.role,
-    permissions: [...permissions],
+    permissions,
     isActive: true,
   });
 
@@ -103,6 +152,7 @@ export async function getPlatformUserById(id: string) {
 export async function updatePlatformUser(
   id: string,
   input: UpdatePlatformUserInput,
+  actor: AuthenticatedPlatformUser,
 ) {
   const update: {
     fullName?: string;
@@ -124,11 +174,15 @@ export async function updatePlatformUser(
   }
 
   if (input.permissions !== undefined) {
-    update.permissions = [...input.permissions];
+    update.permissions = resolvePermissions(
+      input.permissions,
+      actor,
+    );
   } else if (input.role !== undefined) {
-    update.permissions = [
-      ...PLATFORM_ROLE_DEFAULT_PERMISSIONS[input.role],
-    ];
+    update.permissions = getDefaultPermissionsForActor(
+      input.role,
+      actor,
+    );
   }
 
   return PlatformUserModel.findOneAndUpdate(
@@ -159,6 +213,7 @@ export async function setPlatformUserActiveStatus(
     },
     {
       $set: { isActive },
+      $inc: { tokenVersion: 1 },
     },
     {
       new: true,
@@ -201,8 +256,6 @@ export async function changePlatformPassword(
   const newPasswordHash = await argon2.hash(input.newPassword);
   const currentTokenVersion = platformUser.tokenVersion ?? 0;
 
-  // Compare the existing password hash and token version to avoid
-  // overwriting a concurrent password change.
   const result = await PlatformUserModel.updateOne(
     {
       _id: platformUserId,
