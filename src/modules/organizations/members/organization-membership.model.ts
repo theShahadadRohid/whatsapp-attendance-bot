@@ -1,4 +1,7 @@
+
 import { Schema, model, type InferSchemaType } from "mongoose";
+
+import { ORGANIZATION_PERMISSIONS } from "../../../constants/permissions.js";
 
 export const ORGANIZATION_MEMBER_TYPES = [
   "admin",
@@ -43,7 +46,12 @@ const organizationMembershipSchema = new Schema(
     },
 
     permissions: {
-      type: [String],
+      type: [
+        {
+          type: String,
+          enum: ORGANIZATION_PERMISSIONS,
+        },
+      ],
       default: [],
     },
 
@@ -115,7 +123,7 @@ organizationMembershipSchema.index(
   },
 );
 
-// Enforce valid role/member-type combinations.
+// Enforce valid role, status, and permission combinations.
 organizationMembershipSchema.pre("validate", function () {
   if (
     this.memberType === "employee" &&
@@ -128,12 +136,44 @@ organizationMembershipSchema.pre("validate", function () {
   }
 
   if (
+    this.memberType === "employee" &&
+    this.permissions.length > 0
+  ) {
+    this.invalidate(
+      "permissions",
+      "Employee memberships cannot have organization permissions.",
+    );
+  }
+
+  if (
     this.memberType === "admin" &&
     this.role === "employee"
   ) {
     this.invalidate(
       "role",
       "Admin memberships cannot use the employee role.",
+    );
+  }
+
+  if (
+    this.memberType === "admin" &&
+    this.role !== "moderator" &&
+    this.permissions.length > 0
+  ) {
+    this.invalidate(
+      "permissions",
+      "Only moderator memberships can have custom permissions.",
+    );
+  }
+
+  if (
+    this.memberType === "admin" &&
+    this.role === "owner" &&
+    this.status !== "active"
+  ) {
+    this.invalidate(
+      "status",
+      "The organization owner membership must remain active.",
     );
   }
 });

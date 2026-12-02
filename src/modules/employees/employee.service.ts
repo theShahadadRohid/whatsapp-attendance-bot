@@ -1,7 +1,14 @@
+
 import argon2 from "argon2";
 import mongoose from "mongoose";
 
 import { EmployeeModel } from "./employee.model.js";
+import { AdminModel } from "../auth/admin.model.js";
+
+import {
+  hasOrganizationPermission,
+  type OrganizationPermission,
+} from "../../constants/permissions.js";
 
 import type {
   CreateEmployeeInput,
@@ -90,16 +97,24 @@ function handleDuplicateEmployeeError(error: unknown): never {
  * Confirms that:
  * - The organization exists.
  * - The organization is active.
- * - The authenticated admin has an active owner/admin membership.
+ * - The authenticated admin account is active.
+ * - The admin has an active membership in the organization.
+ * - The membership has the required permission.
  */
-async function assertOrganizationAdminAccess(
+async function assertOrganizationPermission(
   organizationId: string,
   adminId: string,
+  requiredPermission: OrganizationPermission,
   session?: mongoose.ClientSession,
 ): Promise<void> {
-  const [organization, membership] = await Promise.all([
+  const [organization, admin, membership] = await Promise.all([
     PlatformOrganizationModel.findById(organizationId)
       .select("status")
+      .session(session ?? null)
+      .lean(),
+
+    AdminModel.findById(adminId)
+      .select("_id isActive")
       .session(session ?? null)
       .lean(),
 
@@ -107,9 +122,9 @@ async function assertOrganizationAdminAccess(
       organizationId,
       memberType: "admin",
       memberId: adminId,
-      role: { $in: ["owner", "admin"] },
       status: "active",
     })
+      .select("role permissions")
       .session(session ?? null)
       .lean(),
   ]);
@@ -130,7 +145,22 @@ async function assertOrganizationAdminAccess(
     );
   }
 
-  if (!membership) {
+  if (!admin || !admin.isActive) {
+    throw createEmployeeError(
+      ERROR_MESSAGES.UNAUTHENTICATED,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.UNAUTHENTICATED,
+    );
+  }
+
+  if (
+    !membership ||
+    !hasOrganizationPermission(
+      membership.role,
+      membership.permissions,
+      requiredPermission,
+    )
+  ) {
     throw createEmployeeError(
       ERROR_MESSAGES.PERMISSION_DENIED,
       HTTP_STATUS.FORBIDDEN,
@@ -167,9 +197,10 @@ export async function createEmployee(
 
     try {
       await session.withTransaction(async () => {
-        await assertOrganizationAdminAccess(
+        await assertOrganizationPermission(
           organizationId,
           adminId,
+          "employees.create",
           session,
         );
 
@@ -204,9 +235,9 @@ export async function createEmployee(
 
         if (!employee) {
           throw createEmployeeError(
-          ERROR_MESSAGES.INTERNAL_SERVER_ERROR,
-          HTTP_STATUS.INTERNAL_SERVER_ERROR,
-          ERROR_CODES.INTERNAL_SERVER_ERROR,
+            ERROR_MESSAGES.INTERNAL_SERVER_ERROR,
+            HTTP_STATUS.INTERNAL_SERVER_ERROR,
+            ERROR_CODES.INTERNAL_SERVER_ERROR,
           );
         }
 
@@ -255,7 +286,11 @@ export async function getEmployeeById(
   adminId: string,
   id: string,
 ) {
-  await assertOrganizationAdminAccess(organizationId, adminId);
+  await assertOrganizationPermission(
+    organizationId,
+    adminId,
+    "employees.view",
+  );
 
   const employee = await EmployeeModel.findOne({
     _id: id,
@@ -310,7 +345,11 @@ export async function listEmployees(
     skip?: number;
   },
 ) {
-  await assertOrganizationAdminAccess(organizationId, adminId);
+  await assertOrganizationPermission(
+    organizationId,
+    adminId,
+    "employees.view",
+  );
 
   const limit = Math.min(Math.max(options?.limit ?? 20, 1), 100);
   const skip = Math.max(options?.skip ?? 0, 0);
@@ -348,7 +387,11 @@ export async function updateEmployee(
   input: UpdateEmployeeInput,
 ) {
   try {
-    await assertOrganizationAdminAccess(organizationId, adminId);
+    await assertOrganizationPermission(
+      organizationId,
+      adminId,
+      "employees.update",
+    );
 
     const employee = await EmployeeModel.findOne({
       _id: id,
@@ -470,7 +513,11 @@ export async function deactivateEmployee(
   adminId: string,
   id: string,
 ) {
-  await assertOrganizationAdminAccess(organizationId, adminId);
+  await assertOrganizationPermission(
+    organizationId,
+    adminId,
+    "employees.deactivate",
+  );
 
   const employee = await EmployeeModel.findOneAndUpdate(
     {
@@ -505,7 +552,11 @@ export async function createEmployeeAccount(
   id: string,
   password: string,
 ) {
-  await assertOrganizationAdminAccess(organizationId, adminId);
+  await assertOrganizationPermission(
+    organizationId,
+    adminId,
+    "employees.update",
+  );
 
   const employee = await EmployeeModel.findOne({
     _id: id,
@@ -557,5 +608,26 @@ export async function createEmployeeAccount(
     );
   }
 
-  return getEmployeeById(organizationId, adminId, id);
+  const updatedEmployee = await EmployeeModel.findOne({
+    _id: id,
+    organizationId,
+  })
+    .select("+passwordHash")
+    .lean();
+
+  if (!updatedEmployee) {
+    throw createEmployeeError(
+      ERROR_MESSAGES.EMPLOYEE_NOT_FOUND,
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.EMPLOYEE_NOT_FOUND,
+    );
+  }
+
+  const { passwordHash: savedPasswordHash, ...safeEmployee } =
+    updatedEmployee;
+
+  return {
+    ...safeEmployee,
+    hasAccount: Boolean(savedPasswordHash),
+  };
 }
