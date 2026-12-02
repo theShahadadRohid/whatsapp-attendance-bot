@@ -48,6 +48,9 @@ import { apiRouter } from "./routes.js";
 
 export const app = express();
 
+// Vercel runs this application behind one trusted proxy.
+app.set("trust proxy", 1);
+
 let databaseConnection: Promise<boolean> | undefined;
 
 async function ensureDatabaseConnection(): Promise<void> {
@@ -174,6 +177,13 @@ const apiRateLimiter = rateLimit({
   limit: appConfig.apiRateLimit.maxRequests,
   standardHeaders: true,
   legacyHeaders: false,
+
+  // Vercel provides the client IP through X-Forwarded-For.
+  // Express uses the trusted proxy setting above to resolve req.ip.
+  // The standardized Forwarded header is not used for rate-limit keys.
+  validate: {
+    forwardedHeader: false,
+  },
 
   handler: (_req, _res, next) => {
     next(
