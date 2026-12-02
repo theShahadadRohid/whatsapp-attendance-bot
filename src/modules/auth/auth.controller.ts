@@ -1,3 +1,4 @@
+
 import type { RequestHandler } from "express";
 
 import {
@@ -5,9 +6,7 @@ import {
   loginEmployee,
   getAdminOrganizations,
   changeEmployeePassword,
-  requestEmployeePasswordReset,
-  listPasswordResetRequests,
-  adminResetEmployeePassword,
+  resetEmployeePasswordByOrganizationAdmin,
 } from "./auth.service.js";
 
 import type { AuthenticatedRequest } from "./auth.types.js";
@@ -64,7 +63,9 @@ export const getCurrentAdmin: RequestHandler = async (
     const organizations = await getAdminOrganizations(user.adminId);
 
     const activeOrganizationId =
-  organizations.length === 1 ? organizations.at(0)?.id ?? null : null;
+      organizations.length === 1
+        ? organizations.at(0)?.id ?? null
+        : null;
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -165,44 +166,7 @@ export const changeEmployeePasswordController: RequestHandler = async (
   }
 };
 
-export const forgotEmployeePasswordController: RequestHandler = async (
-  req,
-  res,
-  next,
-) => {
-  try {
-    const result = await requestEmployeePasswordReset(req.body);
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      data: result,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const listPasswordResetRequestsController: RequestHandler = async (
-  _req,
-  res,
-  next,
-) => {
-  try {
-    const requests = await listPasswordResetRequests();
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      data: {
-        requests,
-        total: requests.length,
-      },
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const adminResetEmployeePasswordController: RequestHandler = async (
+export const resetEmployeePasswordController: RequestHandler = async (
   req,
   res,
   next,
@@ -210,6 +174,9 @@ export const adminResetEmployeePasswordController: RequestHandler = async (
   try {
     const authenticatedReq = req as AuthenticatedRequest;
     const user = authenticatedReq.auth;
+
+    const organizationId = req.params.organizationId;
+    const employeeId = req.params.employeeId;
 
     if (!user || user.accountType !== "admin") {
       throw new AppError(
@@ -219,8 +186,20 @@ export const adminResetEmployeePasswordController: RequestHandler = async (
       );
     }
 
-    const result = await adminResetEmployeePassword(
-      req.params.requestId as string,
+    if (
+      typeof organizationId !== "string" ||
+      typeof employeeId !== "string"
+    ) {
+      throw new AppError(
+        "Invalid organization or employee ID.",
+        HTTP_STATUS.BAD_REQUEST,
+        ERROR_CODES.INVALID_ID,
+      );
+    }
+
+    const result = await resetEmployeePasswordByOrganizationAdmin(
+      organizationId,
+      employeeId,
       user.adminId,
       req.body.temporaryPassword,
     );

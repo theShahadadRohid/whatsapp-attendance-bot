@@ -1,12 +1,13 @@
+
 import argon2 from "argon2";
 import jwt from "jsonwebtoken";
+import { Types } from "mongoose";
 
 import { AdminModel } from "./admin.model.js";
 import type {
   LoginInput,
   EmployeeLoginInput,
   ChangeEmployeePasswordInput,
-  ForgotEmployeePasswordInput,
 } from "./auth.schema.js";
 
 import type { AdminOrganizationContext } from "./auth.types.js";
@@ -21,10 +22,9 @@ import { env } from "../../config/env.js";
 import { APP_NAME } from "../../constants/app.constants.js";
 import { AUTH_TOKEN } from "../../constants/auth.constants.js";
 import { RESPONSE_MESSAGES } from "../../constants/response.constants.js";
+import { hasOrganizationPermission } from "../../constants/permissions.js";
 
 import { EmployeeModel } from "../employees/employee.model.js";
-import { PasswordResetRequestModel } from "./password-reset-request.model.js";
-
 import { OrganizationMembershipModel } from "../organizations/members/organization-membership.model.js";
 import { PlatformOrganizationModel } from "../platform/organizations/platform-organization.model.js";
 
@@ -109,7 +109,9 @@ export async function loginAdmin(input: LoginInput) {
   const organizations = await getAdminOrganizations(admin.id);
 
   const activeOrganizationId =
-  organizations.length === 1 ? organizations.at(0)?.id ?? null : null;
+    organizations.length === 1
+      ? organizations.at(0)?.id ?? null
+      : null;
 
   const accessToken = jwt.sign(
     {
@@ -279,201 +281,125 @@ export async function changeEmployeePassword(
   };
 }
 
-export async function requestEmployeePasswordReset(
-  input: ForgotEmployeePasswordInput,
-) {
-  const genericResponse = {
-    message: RESPONSE_MESSAGES.PASSWORD_RESET_REQUEST_SUBMITTED,
-  };
-
-  const employee = await EmployeeModel.findOne({
-    phoneNumber: input.phoneNumber,
-    isActive: true,
-  }).select("+passwordHash");
-
-  if (!employee || !employee.passwordHash) {
-    return genericResponse;
-  }
-
-  const existingRequest = await PasswordResetRequestModel.findOne({
-    employeeId: employee._id,
-  });
-
-  if (
-    existingRequest?.status === "pending" ||
-    existingRequest?.status === "processing"
-  ) {
-    return genericResponse;
-  }
-
-  if (existingRequest?.status === "resolved") {
-    await PasswordResetRequestModel.updateOne(
-      {
-        _id: existingRequest._id,
-        status: "resolved",
-      },
-      {
-        $set: {
-          status: "pending",
-          requestedAt: new Date(),
-        },
-        $unset: {
-          processingAt: 1,
-          resolvedAt: 1,
-          resolvedBy: 1,
-        },
-      },
-    );
-
-    return genericResponse;
-  }
-
-  try {
-    await PasswordResetRequestModel.create({
-      employeeId: employee._id,
-    });
-  } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      error.code === 11000
-    ) {
-      return genericResponse;
-    }
-
-    throw error;
-  }
-
-  return genericResponse;
-}
-
-export async function listPasswordResetRequests() {
-  return PasswordResetRequestModel.find({
-    status: "pending",
-  })
-    .populate(
-      "employeeId",
-      "employeeCode fullName designation officialEmail phoneNumber",
-    )
-    .sort({ requestedAt: 1 })
-    .lean();
-}
-
-export async function adminResetEmployeePassword(
-  requestId: string,
+export async function resetEmployeePasswordByOrganizationAdmin(
+  organizationId: string,
+  employeeId: string,
   adminId: string,
   temporaryPassword: string,
 ) {
-  const request = await PasswordResetRequestModel.findOneAndUpdate(
+  if (
+    !Types.ObjectId.isValid(organizationId) ||
+    !Types.ObjectId.isValid(employeeId)
+  ) {
+    throw new AppError(
+      ERROR_MESSAGES.INVALID_ID,
+      HTTP_STATUS.BAD_REQUEST,
+      ERROR_CODES.INVALID_ID,
+    );
+  }
+
+  const organization = await PlatformOrganizationModel.findOne({
+    _id: organizationId,
+    status: "active",
+  })
+    .select("_id")
+    .lean();
+
+  if (!organization) {
+    throw new AppError(
+      ERROR_MESSAGES.ORGANIZATION_NOT_FOUND,
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.ORGANIZATION_NOT_FOUND,
+    );
+  }
+
+  const admin = await AdminModel.findById(adminId)
+    .select("_id isActive")
+    .lean();
+
+  if (!admin || !admin.isActive) {
+    throw new AppError(
+      ERROR_MESSAGES.UNAUTHENTICATED,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.UNAUTHENTICATED,
+    );
+  }
+
+  const membership = await OrganizationMembershipModel.findOne({
+    organizationId,
+    memberType: "admin",
+    memberId: adminId,
+    status: "active",
+  })
+    .select("role permissions")
+    .lean();
+
+  if (
+    !membership ||
+    !hasOrganizationPermission(
+      membership.role,
+      membership.permissions ?? [],
+      "employees.update",
+    )
+  ) {
+    throw new AppError(
+      "You do not have permission to reset employee passwords in this organization.",
+      HTTP_STATUS.FORBIDDEN,
+      ERROR_CODES.PERMISSION_DENIED,
+    );
+  }
+
+  const employee = await EmployeeModel.findOne({
+    _id: employeeId,
+    organizationId,
+    isActive: true,
+  }).select("+passwordHash");
+
+  if (!employee) {
+    throw new AppError(
+      ERROR_MESSAGES.EMPLOYEE_NOT_FOUND,
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.EMPLOYEE_NOT_FOUND,
+    );
+  }
+
+  if (!employee.passwordHash) {
+    throw new AppError(
+      "This employee does not have a login account yet.",
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.CONFLICT,
+    );
+  }
+
+  const passwordHash = await argon2.hash(temporaryPassword);
+
+  const result = await EmployeeModel.updateOne(
     {
-      _id: requestId,
-      status: "pending",
+      _id: employeeId,
+      organizationId,
+      isActive: true,
+      passwordHash: employee.passwordHash,
     },
     {
       $set: {
-        status: "processing",
-        processingAt: new Date(),
+        passwordHash,
+        mustChangePassword: true,
       },
-      $unset: {
-        resolvedAt: 1,
-        resolvedBy: 1,
+      $inc: {
+        tokenVersion: 1,
       },
-    },
-    {
-      new: true,
     },
   );
 
-  if (!request) {
+  if (result.modifiedCount !== 1) {
     throw new AppError(
-      ERROR_MESSAGES.RESET_REQUEST_NOT_FOUND,
-      HTTP_STATUS.NOT_FOUND,
-      ERROR_CODES.RESET_REQUEST_NOT_FOUND,
+      ERROR_MESSAGES.PASSWORD_UPDATE_CONFLICT,
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.PASSWORD_UPDATE_CONFLICT,
     );
   }
 
-  let employeePasswordUpdated = false;
-
-  try {
-    const passwordHash = await argon2.hash(temporaryPassword);
-
-    const employee = await EmployeeModel.findOneAndUpdate(
-      {
-        _id: request.employeeId,
-        isActive: true,
-        passwordHash: { $exists: true },
-      },
-      {
-        $set: {
-          passwordHash,
-          mustChangePassword: true,
-        },
-        $inc: {
-          tokenVersion: 1,
-        },
-      },
-      {
-        new: true,
-      },
-    );
-
-    if (!employee) {
-      throw new AppError(
-        ERROR_MESSAGES.EMPLOYEE_NOT_FOUND,
-        HTTP_STATUS.NOT_FOUND,
-        ERROR_CODES.EMPLOYEE_NOT_FOUND,
-      );
-    }
-
-    employeePasswordUpdated = true;
-
-    const resolvedRequest = await PasswordResetRequestModel.updateOne(
-      {
-        _id: request._id,
-        status: "processing",
-      },
-      {
-        $set: {
-          status: "resolved",
-          resolvedAt: new Date(),
-          resolvedBy: adminId,
-        },
-        $unset: {
-          processingAt: 1,
-        },
-      },
-    );
-
-    if (resolvedRequest.modifiedCount !== 1) {
-      throw new AppError(
-        ERROR_MESSAGES.RESET_REQUEST_FINALIZATION_FAILED,
-        HTTP_STATUS.INTERNAL_SERVER_ERROR,
-        ERROR_CODES.RESET_REQUEST_FINALIZATION_FAILED,
-      );
-    }
-
-    return {
-      message: RESPONSE_MESSAGES.TEMPORARY_PASSWORD_CREATED,
-    };
-  } catch (error) {
-    if (!employeePasswordUpdated) {
-      await PasswordResetRequestModel.updateOne(
-        {
-          _id: request._id,
-          status: "processing",
-        },
-        {
-          $set: {
-            status: "pending",
-          },
-          $unset: {
-            processingAt: 1,
-          },
-        },
-      );
-    }
-
-    throw error;
-  }
+  return {
+    message: RESPONSE_MESSAGES.TEMPORARY_PASSWORD_CREATED,
+  };
 }
