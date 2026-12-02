@@ -13,10 +13,10 @@ import platformOrganizationsRouter from "./modules/platform/organizations/platfo
 import platformDashboardRouter from "./modules/platform/dashboard/platform-dashboard.routes.js";
 
 import { organizationMembershipRouter } from "./modules/organizations/members/organization-membership.routes.js";
+import { organizationSettingsRouter } from "./modules/organizations/settings/organization-settings.routes.js";
 
 export const apiRouter = Router();
 
-// Platform routes.
 // Platform routes.
 apiRouter.use("/platform/auth", platformAuthRouter);
 apiRouter.use("/platform/users", platformUsersRouter);
@@ -31,6 +31,9 @@ apiRouter.use(
 
 // Organization membership management.
 apiRouter.use("/organizations", organizationMembershipRouter);
+
+// Organization settings.
+apiRouter.use("/organizations", organizationSettingsRouter);
 
 // Organization application routes.
 apiRouter.use("/auth", authRouter);
