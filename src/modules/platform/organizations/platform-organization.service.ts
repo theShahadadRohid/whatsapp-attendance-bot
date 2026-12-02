@@ -9,6 +9,7 @@ import { HTTP_STATUS } from "../../../common/errors/error-status.js";
 
 import { AdminModel } from "../../auth/admin.model.js";
 import { OrganizationMembershipModel } from "../../organizations/members/organization-membership.model.js";
+import { CompanySchedule } from "../../schedules/schedule.model.js";
 
 import { PlatformOrganizationModel } from "./platform-organization.model.js";
 
@@ -118,6 +119,18 @@ export async function createPlatformOrganization(
           ERROR_CODES.INTERNAL_SERVER_ERROR,
         );
       }
+
+      // Create the organization's default schedule in the same transaction.
+      await CompanySchedule.create(
+        [
+          {
+            organizationId: organization._id,
+            key: "company",
+            timeZone: settings.timezone,
+          },
+        ],
+        { session },
+      );
 
       await OrganizationMembershipModel.create(
         [

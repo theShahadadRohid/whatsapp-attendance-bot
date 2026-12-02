@@ -1,12 +1,12 @@
-import { z } from "zod"
+import { z } from "zod";
 
 const timeSchema = z
   .string()
-  .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Time must use HH:mm format.");
+  .regex(/^([01]\\d|2[0-3]):([0-5]\\d)$/, "Time must use HH:mm format.");
 
 const dateSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must use YYYY-MM-DD format.")
+  .regex(/^\\d{4}-\\d{2}-\\d{2}$/, "Date must use YYYY-MM-DD format.")
   .refine((value) => {
     const date = new Date(`${value}T00:00:00.000Z`);
 
@@ -16,17 +16,15 @@ const dateSchema = z
     );
   }, "Please provide a valid calendar date.");
 
-function isValidTimeZone(timeZone: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", {
-      timeZone,
-    });
-
-    return true;
-  } catch {
-    return false;
-  }
-}
+const workingDaySchema = z.union([
+  z.literal(0),
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+  z.literal(5),
+  z.literal(6),
+]);
 
 const checkInRulesSchema = z.object({
   officeStartTime: timeSchema.optional(),
@@ -53,20 +51,10 @@ const absenceRulesSchema = z.object({
 
 export const updateCompanyScheduleSchema = z
   .object({
-    timeZone: z
-  .string()
-  .trim()
-  .min(1, "Timezone is required.")
-  .max(100, "Timezone must not exceed 100 characters.")
-  .refine(
-    isValidTimeZone,
-    "Please provide a valid IANA timezone (e.g. Asia/Dhaka).",
-  )
-  .optional(),
-
+    // Timezone is managed only through organization settings.
     workingDays: z
-      .array(z.number().int().min(0).max(6))
-      .min(1)
+      .array(workingDaySchema)
+      .min(1, "At least one working day must be selected.")
       .max(7)
       .refine(
         (days) => new Set(days).size === days.length,
@@ -78,6 +66,7 @@ export const updateCompanyScheduleSchema = z
     checkOut: checkOutRulesSchema.optional(),
     absence: absenceRulesSchema.optional(),
   })
+  .strict()
   .refine((data) => Object.keys(data).length > 0, {
     message: "At least one schedule field must be provided.",
   });

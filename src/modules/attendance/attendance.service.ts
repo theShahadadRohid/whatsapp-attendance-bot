@@ -188,7 +188,10 @@ async function getCompanyRules(organizationId: string) {
     );
   }
 
-  return schedule;
+  return {
+    schedule,
+    timeZone: organization.settings?.timezone || APP_TIME_ZONE,
+  };
 }
 
 async function ensureWorkingDay(
@@ -234,9 +237,7 @@ export async function checkInEmployee(
     );
   }
   const employee = await getActiveEmployee(employeeId, organizationId);
-  const schedule = await getCompanyRules(organizationId);
-
-  const timeZone = schedule.timeZone || APP_TIME_ZONE;
+  const { schedule, timeZone } = await getCompanyRules(organizationId);
   const local = getLocalDateTime(now, timeZone);
 
   const weekday = new Date(`${local.date}T00:00:00.000Z`).getUTCDay();
@@ -345,9 +346,7 @@ export async function checkOutEmployee(
     );
   }
   const employee = await getActiveEmployee(employeeId, organizationId);
-  const schedule = await getCompanyRules(organizationId);
-
-  const timeZone = schedule.timeZone || APP_TIME_ZONE;
+  const { schedule, timeZone } = await getCompanyRules(organizationId);
   const local = getLocalDateTime(now, timeZone);
 
   const attendance = await Attendance.findOne({
@@ -455,8 +454,7 @@ export async function processDailyAttendance(
     );
   }
 
-  const schedule = await getCompanyRules(organizationId);
-  const timeZone = schedule.timeZone || APP_TIME_ZONE;
+  const { schedule, timeZone } = await getCompanyRules(organizationId);
 
   const processedLocal = getLocalDateTime(processedAt, timeZone);
 
@@ -640,8 +638,7 @@ export async function getAttendanceDashboard(
   organizationId: string,
   date?: string,
 ) {
-  const schedule = await getCompanyRules(organizationId);
-  const timeZone = schedule.timeZone || APP_TIME_ZONE;
+  const {  timeZone } = await getCompanyRules(organizationId);
 
   const targetDate = date ?? getLocalDateTime(new Date(), timeZone).date;
 
@@ -691,8 +688,7 @@ export async function listAttendanceRecords(
   organizationId: string,
   options: AttendanceListOptions = {},
 ) {
-  const schedule = await getCompanyRules(organizationId);
-  const timeZone = schedule.timeZone || APP_TIME_ZONE;
+  const { timeZone } = await getCompanyRules(organizationId);
 
   const targetDate =
     options.date ?? getLocalDateTime(new Date(), timeZone).date;
@@ -1035,8 +1031,9 @@ export async function correctAttendance(
     );
   }
 
-  const schedule = await getCompanyRules(organizationId);
-  const timeZone = attendance.timeZone || schedule.timeZone || APP_TIME_ZONE;
+  const { schedule, timeZone: organizationTimeZone } =
+    await getCompanyRules(organizationId);
+  const timeZone = attendance.timeZone || organizationTimeZone;
 
   // Use the supplied corrected check-in, or retain the existing one.
   const correctedCheckIn = input.checkInAt
@@ -1287,8 +1284,7 @@ export async function getEmployeeTodayAttendance(
 ) {
   const employee = await getActiveEmployee(employeeId);
   const organizationId = employee.organizationId.toString();
-  const schedule = await getCompanyRules(organizationId);
-  const timeZone = schedule.timeZone || APP_TIME_ZONE;
+  const { timeZone } = await getCompanyRules(organizationId);
 
   const today = getLocalDateTime(now, timeZone);
 

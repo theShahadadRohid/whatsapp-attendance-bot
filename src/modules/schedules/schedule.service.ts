@@ -3,6 +3,8 @@ import mongoose, { Types } from "mongoose";
 
 import { AppError } from "../../common/errors/app-error.js";
 
+import { PlatformOrganizationModel } from "../platform/organizations/platform-organization.model.js";
+
 import {
   CompanyHoliday,
   CompanySchedule,
@@ -40,10 +42,27 @@ function toOrganizationObjectId(organizationId: string): Types.ObjectId {
 /**
  * Returns the schedule belonging to one organization.
  * Creates its default schedule if it does not exist.
+ * Uses the organization's configured timezone for new schedules.
  */
 export async function getCompanySchedule(organizationId: string) {
   const organizationObjectId =
     toOrganizationObjectId(organizationId);
+
+  const organization = await PlatformOrganizationModel.findById(
+    organizationObjectId,
+  )
+    .select("settings.timezone")
+    .lean();
+
+  if (!organization) {
+    throw new AppError(
+      "Organization not found.",
+      404,
+      "ORGANIZATION_NOT_FOUND",
+    );
+  }
+
+  const timeZone = organization.settings?.timezone ?? "Asia/Dhaka";
 
   return CompanySchedule.findOneAndUpdate(
     {
@@ -54,6 +73,7 @@ export async function getCompanySchedule(organizationId: string) {
       $setOnInsert: {
         organizationId: organizationObjectId,
         key: COMPANY_SCHEDULE_KEY,
+        timeZone,
       },
     },
     {

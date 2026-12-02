@@ -5,6 +5,7 @@ import { DateTime } from "luxon";
 
 import { logger } from "../../common/logging/logger.js";
 import { APP_TIME_ZONE } from "../../constants/app.constants.js";
+import { PlatformOrganizationModel } from "../platform/organizations/platform-organization.model.js";
 import { CompanySchedule } from "../schedules/schedule.model.js";
 import type { CompanySchedule as CompanyScheduleType } from "../schedules/schedule.types.js";
 import { processDailyAttendance } from "./attendance.service.js";
@@ -103,11 +104,27 @@ async function processOrganizationSchedule(
       );
     }
 
-    const timeZone = lockedSchedule.timeZone || APP_TIME_ZONE;
+    // The organization's settings are the authoritative timezone source.
+    const organization = await PlatformOrganizationModel.findById(
+      organizationObjectId,
+    )
+      .select("_id settings.timezone")
+      .lean()
+      .exec();
+
+    if (!organization) {
+      logger.warn(
+        { organizationId },
+        "Skipping attendance processing because the organization no longer exists.",
+      );
+      return;
+    }
+
+    const timeZone = organization.settings?.timezone || APP_TIME_ZONE;
     const currentDate = DateTime.now().setZone(timeZone);
 
     if (!currentDate.isValid) {
-      throw new Error(`Invalid scheduler timezone: ${timeZone}`);
+      throw new Error(`Invalid organization timezone: ${timeZone}`);
     }
 
     const yesterday = currentDate.minus({ days: 1 }).startOf("day");
