@@ -631,3 +631,72 @@ export async function createEmployeeAccount(
     hasAccount: Boolean(savedPasswordHash),
   };
 }
+
+
+
+export async function resetEmployeePassword(
+  organizationId: string,
+  adminId: string,
+  employeeId: string,
+  temporaryPassword: string,
+) {
+  await assertOrganizationPermission(
+    organizationId,
+    adminId,
+    "employees.update",
+  );
+
+  const employee = await EmployeeModel.findOne({
+    _id: employeeId,
+    organizationId,
+    isActive: true,
+  }).select("+passwordHash");
+
+  if (!employee) {
+    throw createEmployeeError(
+      ERROR_MESSAGES.EMPLOYEE_NOT_FOUND,
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODES.EMPLOYEE_NOT_FOUND,
+    );
+  }
+
+  if (!employee.passwordHash) {
+    throw createEmployeeError(
+      "This employee does not have a login account yet.",
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.CONFLICT,
+    );
+  }
+
+  const passwordHash = await argon2.hash(temporaryPassword);
+
+  const result = await EmployeeModel.updateOne(
+    {
+      _id: employeeId,
+      organizationId,
+      isActive: true,
+      passwordHash: employee.passwordHash,
+    },
+    {
+      $set: {
+        passwordHash,
+        mustChangePassword: true,
+      },
+      $inc: {
+        tokenVersion: 1,
+      },
+    },
+  );
+
+  if (result.modifiedCount !== 1) {
+    throw createEmployeeError(
+      ERROR_MESSAGES.PASSWORD_UPDATE_CONFLICT,
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.PASSWORD_UPDATE_CONFLICT,
+    );
+  }
+
+  return {
+    message: "Employee password reset successfully. They must change it at their next login.",
+  };
+}

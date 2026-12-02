@@ -1,3 +1,4 @@
+
 import type { RequestHandler } from "express";
 
 import type { AuthenticatedRequest } from "../auth/auth.types.js";
@@ -12,6 +13,7 @@ import {
   deactivateEmployee,
   getEmployeeById,
   listEmployees,
+  resetEmployeePassword,
   updateEmployee,
 } from "./employee.service.js";
 
@@ -168,6 +170,29 @@ export const updateEmployeeController: RequestHandler = async (
     res.status(HTTP_STATUS.OK).json({
       message: "Employee updated successfully.",
       data: { employee },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const resetEmployeePasswordController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const authenticatedReq = req as AuthenticatedRequest;
+
+    const result = await resetEmployeePassword(
+      getOrganizationId(authenticatedReq),
+      getAdminId(authenticatedReq),
+      req.params.id as string,
+      req.body.temporaryPassword,
+    );
+
+    res.status(HTTP_STATUS.OK).json({
+      message: result.message,
     });
   } catch (error) {
     next(error);

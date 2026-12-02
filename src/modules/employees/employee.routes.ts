@@ -6,11 +6,14 @@ import { requireOrganizationAccess } from "../../common/middleware/organization.
 import { requireOrganizationPermission } from "../../common/middleware/permission.middleware.js";
 import { validateBody } from "../../common/middleware/validate.middleware.js";
 
+import { adminResetEmployeePasswordSchema } from "../auth/auth.schema.js";
+
 import {
   createEmployeeController,
   deactivateEmployeeController,
   getEmployeeController,
   listEmployeesController,
+  resetEmployeePasswordController,
   updateEmployeeController,
 } from "./employee.controller.js";
 
@@ -83,6 +86,15 @@ employeeRouter.patch(
   validateEmployeeId,
   validateBody(updateEmployeeSchema),
   updateEmployeeController,
+);
+
+// Reset employee password.
+employeeRouter.post(
+  "/:id/reset-password",
+  requireOrganizationPermission("employees.update"),
+  validateEmployeeId,
+  validateBody(adminResetEmployeePasswordSchema),
+  resetEmployeePasswordController,
 );
 
 // Deactivate employee.

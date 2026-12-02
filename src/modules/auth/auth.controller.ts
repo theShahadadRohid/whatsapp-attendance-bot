@@ -6,7 +6,6 @@ import {
   loginEmployee,
   getAdminOrganizations,
   changeEmployeePassword,
-  resetEmployeePasswordByOrganizationAdmin,
 } from "./auth.service.js";
 
 import type { AuthenticatedRequest } from "./auth.types.js";
@@ -155,53 +154,6 @@ export const changeEmployeePasswordController: RequestHandler = async (
     const result = await changeEmployeePassword(
       user.employeeId,
       req.body,
-    );
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      data: result,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const resetEmployeePasswordController: RequestHandler = async (
-  req,
-  res,
-  next,
-) => {
-  try {
-    const authenticatedReq = req as AuthenticatedRequest;
-    const user = authenticatedReq.auth;
-
-    const organizationId = req.params.organizationId;
-    const employeeId = req.params.employeeId;
-
-    if (!user || user.accountType !== "admin") {
-      throw new AppError(
-        "Admin authentication required.",
-        HTTP_STATUS.UNAUTHORIZED,
-        ERROR_CODES.UNAUTHENTICATED,
-      );
-    }
-
-    if (
-      typeof organizationId !== "string" ||
-      typeof employeeId !== "string"
-    ) {
-      throw new AppError(
-        "Invalid organization or employee ID.",
-        HTTP_STATUS.BAD_REQUEST,
-        ERROR_CODES.INVALID_ID,
-      );
-    }
-
-    const result = await resetEmployeePasswordByOrganizationAdmin(
-      organizationId,
-      employeeId,
-      user.adminId,
-      req.body.temporaryPassword,
     );
 
     res.status(HTTP_STATUS.OK).json({

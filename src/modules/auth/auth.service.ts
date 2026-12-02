@@ -1,7 +1,6 @@
 
 import argon2 from "argon2";
 import jwt from "jsonwebtoken";
-import { Types } from "mongoose";
 
 import { AdminModel } from "./admin.model.js";
 import type {
@@ -22,7 +21,6 @@ import { env } from "../../config/env.js";
 import { APP_NAME } from "../../constants/app.constants.js";
 import { AUTH_TOKEN } from "../../constants/auth.constants.js";
 import { RESPONSE_MESSAGES } from "../../constants/response.constants.js";
-import { hasOrganizationPermission } from "../../constants/permissions.js";
 
 import { EmployeeModel } from "../employees/employee.model.js";
 import { OrganizationMembershipModel } from "../organizations/members/organization-membership.model.js";
@@ -278,128 +276,5 @@ export async function changeEmployeePassword(
 
   return {
     message: RESPONSE_MESSAGES.PASSWORD_CHANGED,
-  };
-}
-
-export async function resetEmployeePasswordByOrganizationAdmin(
-  organizationId: string,
-  employeeId: string,
-  adminId: string,
-  temporaryPassword: string,
-) {
-  if (
-    !Types.ObjectId.isValid(organizationId) ||
-    !Types.ObjectId.isValid(employeeId)
-  ) {
-    throw new AppError(
-      ERROR_MESSAGES.INVALID_ID,
-      HTTP_STATUS.BAD_REQUEST,
-      ERROR_CODES.INVALID_ID,
-    );
-  }
-
-  const organization = await PlatformOrganizationModel.findOne({
-    _id: organizationId,
-    status: "active",
-  })
-    .select("_id")
-    .lean();
-
-  if (!organization) {
-    throw new AppError(
-      ERROR_MESSAGES.ORGANIZATION_NOT_FOUND,
-      HTTP_STATUS.NOT_FOUND,
-      ERROR_CODES.ORGANIZATION_NOT_FOUND,
-    );
-  }
-
-  const admin = await AdminModel.findById(adminId)
-    .select("_id isActive")
-    .lean();
-
-  if (!admin || !admin.isActive) {
-    throw new AppError(
-      ERROR_MESSAGES.UNAUTHENTICATED,
-      HTTP_STATUS.UNAUTHORIZED,
-      ERROR_CODES.UNAUTHENTICATED,
-    );
-  }
-
-  const membership = await OrganizationMembershipModel.findOne({
-    organizationId,
-    memberType: "admin",
-    memberId: adminId,
-    status: "active",
-  })
-    .select("role permissions")
-    .lean();
-
-  if (
-    !membership ||
-    !hasOrganizationPermission(
-      membership.role,
-      membership.permissions ?? [],
-      "employees.update",
-    )
-  ) {
-    throw new AppError(
-      "You do not have permission to reset employee passwords in this organization.",
-      HTTP_STATUS.FORBIDDEN,
-      ERROR_CODES.PERMISSION_DENIED,
-    );
-  }
-
-  const employee = await EmployeeModel.findOne({
-    _id: employeeId,
-    organizationId,
-    isActive: true,
-  }).select("+passwordHash");
-
-  if (!employee) {
-    throw new AppError(
-      ERROR_MESSAGES.EMPLOYEE_NOT_FOUND,
-      HTTP_STATUS.NOT_FOUND,
-      ERROR_CODES.EMPLOYEE_NOT_FOUND,
-    );
-  }
-
-  if (!employee.passwordHash) {
-    throw new AppError(
-      "This employee does not have a login account yet.",
-      HTTP_STATUS.CONFLICT,
-      ERROR_CODES.CONFLICT,
-    );
-  }
-
-  const passwordHash = await argon2.hash(temporaryPassword);
-
-  const result = await EmployeeModel.updateOne(
-    {
-      _id: employeeId,
-      organizationId,
-      isActive: true,
-      passwordHash: employee.passwordHash,
-    },
-    {
-      $set: {
-        passwordHash,
-        mustChangePassword: true,
-      },
-      $inc: {
-        tokenVersion: 1,
-      },
-    },
-  );
-
-  if (result.modifiedCount !== 1) {
-    throw new AppError(
-      ERROR_MESSAGES.PASSWORD_UPDATE_CONFLICT,
-      HTTP_STATUS.CONFLICT,
-      ERROR_CODES.PASSWORD_UPDATE_CONFLICT,
-    );
-  }
-
-  return {
-    message: RESPONSE_MESSAGES.TEMPORARY_PASSWORD_CREATED,
   };
 }
