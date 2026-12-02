@@ -74,3 +74,29 @@ export async function loginPlatformUser(input: PlatformLoginInput) {
     },
   };
 }
+
+export async function logoutPlatformUser(platformUserId: string) {
+  const result = await PlatformUserModel.updateOne(
+    {
+      _id: platformUserId,
+      isActive: true,
+    },
+    {
+      $inc: {
+        tokenVersion: 1,
+      },
+    },
+  );
+
+  if (result.modifiedCount !== 1) {
+    throw new AppError(
+      ERROR_MESSAGES.UNAUTHENTICATED,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.UNAUTHENTICATED,
+    );
+  }
+
+  return {
+    message: "Logged out successfully. Please log in again to continue.",
+  };
+}
