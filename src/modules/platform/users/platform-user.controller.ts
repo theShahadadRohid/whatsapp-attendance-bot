@@ -101,6 +101,7 @@ export const updatePlatformUserController: RequestHandler = async (
   next,
 ) => {
   try {
+    const { id } = platformUserIdSchema.parse(req.params);
     const actor = getPlatformActor(req);
 
     if (!actor) {
@@ -111,11 +112,10 @@ export const updatePlatformUserController: RequestHandler = async (
       return;
     }
 
-    const { id } = platformUserIdSchema.parse(req.params);
     const platformUser = await updatePlatformUser(
       id,
-      req.body,
       actor,
+      req.body,
     );
 
     if (!platformUser) {
@@ -142,6 +142,15 @@ export const setPlatformUserActiveStatusController: RequestHandler = async (
 ) => {
   try {
     const { id } = platformUserIdSchema.parse(req.params);
+    const actor = getPlatformActor(req);
+
+    if (!actor) {
+      res.status(401).json({
+        success: false,
+        message: "Platform authentication required.",
+      });
+      return;
+    }
 
     const body = z.object({
       isActive: z.boolean(),
@@ -149,6 +158,7 @@ export const setPlatformUserActiveStatusController: RequestHandler = async (
 
     const platformUser = await setPlatformUserActiveStatus(
       id,
+      actor,
       body.isActive,
     );
 

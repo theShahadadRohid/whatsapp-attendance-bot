@@ -1,4 +1,5 @@
 
+import argon2 from "argon2";
 import mongoose from "mongoose";
 
 import { AppError } from "../../../common/errors/app-error.js";
@@ -61,17 +62,7 @@ function isDuplicateSlugError(error: unknown): boolean {
 export async function createPlatformOrganization(
   input: CreatePlatformOrganizationInput,
 ) {
-  const ownerAdmin = await AdminModel.findById(input.ownerAdminId)
-    .select("_id isActive")
-    .lean();
-
-  if (!ownerAdmin || !ownerAdmin.isActive) {
-    throw new AppError(
-      ERROR_MESSAGES.NOT_FOUND,
-      HTTP_STATUS.NOT_FOUND,
-      ERROR_CODES.NOT_FOUND,
-    );
-  }
+  const passwordHash = await argon2.hash(input.initialAdmin.password);
 
   const settings = {
     timezone: input.settings?.timezone ?? "Asia/Dhaka",
@@ -86,33 +77,54 @@ export async function createPlatformOrganization(
 
   try {
     const result = await session.withTransaction(async () => {
-      const [organization] = await PlatformOrganizationModel.create(
-  [
-    {
-      name: input.name,
-      slug: input.slug,
-      ownerAdminId: input.ownerAdminId,
-      subscriptionId: input.subscriptionId ?? null,
-      settings,
-    },
-  ],
-  { session },
-);
+      const [admin] = await AdminModel.create(
+        [
+          {
+            fullName: input.initialAdmin.fullName,
+            email: input.initialAdmin.email,
+            passwordHash,
+            role: "manager",
+            isActive: true,
+          },
+        ],
+        { session },
+      );
 
-if (!organization) {
-  throw new AppError(
-    ERROR_MESSAGES.INTERNAL_SERVER_ERROR,
-    HTTP_STATUS.INTERNAL_SERVER_ERROR,
-    ERROR_CODES.INTERNAL_SERVER_ERROR,
-  );
-}
+      if (!admin) {
+        throw new AppError(
+          ERROR_MESSAGES.INTERNAL_SERVER_ERROR,
+          HTTP_STATUS.INTERNAL_SERVER_ERROR,
+          ERROR_CODES.INTERNAL_SERVER_ERROR,
+        );
+      }
+
+      const [organization] = await PlatformOrganizationModel.create(
+        [
+          {
+            name: input.name,
+            slug: input.slug,
+            ownerAdminId: admin._id,
+            subscriptionId: input.subscriptionId ?? null,
+            settings,
+          },
+        ],
+        { session },
+      );
+
+      if (!organization) {
+        throw new AppError(
+          ERROR_MESSAGES.INTERNAL_SERVER_ERROR,
+          HTTP_STATUS.INTERNAL_SERVER_ERROR,
+          ERROR_CODES.INTERNAL_SERVER_ERROR,
+        );
+      }
 
       await OrganizationMembershipModel.create(
         [
           {
             organizationId: organization._id,
             memberType: "admin",
-            memberId: input.ownerAdminId,
+            memberId: admin._id,
             role: "owner",
             permissions: [],
             status: "active",
@@ -121,7 +133,16 @@ if (!organization) {
         { session },
       );
 
-      return organization.toObject();
+      return {
+        ...organization.toObject(),
+        ownerAdmin: {
+          _id: admin._id,
+          fullName: admin.fullName,
+          email: admin.email,
+          role: admin.role,
+          isActive: admin.isActive,
+        },
+      };
     });
 
     return result;

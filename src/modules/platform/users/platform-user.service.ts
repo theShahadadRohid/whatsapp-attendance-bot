@@ -6,14 +6,15 @@ import { ERROR_CODES } from "../../../common/errors/error-codes.js";
 import { ERROR_MESSAGES } from "../../../common/errors/error-messages.js";
 import { HTTP_STATUS } from "../../../common/errors/error-status.js";
 
-import { PlatformUserModel } from "./platform-user.model.js";
+import {
+  PlatformUserModel,
+  type PlatformRole,
+} from "./platform-user.model.js";
 
 import {
   PLATFORM_ROLE_DEFAULT_PERMISSIONS,
   type PlatformPermission,
 } from "../permissions/platform-permissions.js";
-
-import type { AuthenticatedPlatformUser } from "../auth/platform-auth.types.js";
 
 import type {
   ChangePlatformPasswordInput,
@@ -21,6 +22,14 @@ import type {
   ListPlatformUsersInput,
   UpdatePlatformUserInput,
 } from "./platform-user.schema.js";
+
+type PlatformActor = {
+  platformUserId: string;
+  role: PlatformRole;
+  permissions: PlatformPermission[];
+};
+
+type ManagedPlatformRole = "platform_admin" | "platform_support";
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -35,58 +44,52 @@ function permissionDenied(): AppError {
 }
 
 function resolvePermissions(
-  requestedPermissions: readonly PlatformPermission[],
-  actor: AuthenticatedPlatformUser,
+  role: ManagedPlatformRole,
+  requestedPermissions: PlatformPermission[] | undefined,
+  actor: PlatformActor,
 ): PlatformPermission[] {
+  const permissions =
+    requestedPermissions ??
+    PLATFORM_ROLE_DEFAULT_PERMISSIONS[role];
+
   if (actor.role === "platform_owner") {
-    return [...requestedPermissions];
+    return [...permissions];
   }
 
-  const allowedPermissions = new Set(actor.permissions);
+  const actorPermissions = new Set(actor.permissions);
 
-  if (
-    requestedPermissions.some(
-      (permission) => !allowedPermissions.has(permission),
-    )
-  ) {
+  if (permissions.some((permission) => !actorPermissions.has(permission))) {
     throw permissionDenied();
   }
 
-  return [...requestedPermissions];
-}
-
-function getDefaultPermissionsForActor(
-  role: "platform_admin" | "platform_support",
-  actor: AuthenticatedPlatformUser,
-): PlatformPermission[] {
-  const defaults = PLATFORM_ROLE_DEFAULT_PERMISSIONS[role];
-
-  if (actor.role === "platform_owner") {
-    return [...defaults];
-  }
-
-  const allowedPermissions = new Set(actor.permissions);
-
-  return defaults.filter((permission) =>
-    allowedPermissions.has(permission),
-  );
+  return [...permissions];
 }
 
 export async function createPlatformUser(
   input: CreatePlatformUserInput,
-  actor: AuthenticatedPlatformUser,
+  actor: PlatformActor,
 ) {
-  const passwordHash = await argon2.hash(input.password);
+  // The platform owner is created through the protected bootstrap process.
+  // Platform-user management must never create another owner.
+  if ((input.role as string) === "platform_owner") {
+    throw permissionDenied();
+  }
 
-  const permissions = input.permissions
-    ? resolvePermissions(input.permissions, actor)
-    : getDefaultPermissionsForActor(input.role, actor);
+  const role = input.role as ManagedPlatformRole;
+
+  const permissions = resolvePermissions(
+    role,
+    input.permissions,
+    actor,
+  );
+
+  const passwordHash = await argon2.hash(input.password);
 
   const platformUser = await PlatformUserModel.create({
     fullName: input.fullName,
     email: input.email,
     passwordHash,
-    role: input.role,
+    role,
     permissions,
     isActive: true,
   });
@@ -151,13 +154,22 @@ export async function getPlatformUserById(id: string) {
 
 export async function updatePlatformUser(
   id: string,
+  actor: PlatformActor,
   input: UpdatePlatformUserInput,
-  actor: AuthenticatedPlatformUser,
 ) {
+  const isSelfUpdate = id === actor.platformUserId;
+
+  if (
+    isSelfUpdate &&
+    (input.role !== undefined || input.permissions !== undefined)
+  ) {
+    throw permissionDenied();
+  }
+
   const update: {
     fullName?: string;
     email?: string;
-    role?: "platform_admin" | "platform_support";
+    role?: ManagedPlatformRole;
     permissions?: PlatformPermission[];
   } = {};
 
@@ -170,19 +182,49 @@ export async function updatePlatformUser(
   }
 
   if (input.role !== undefined) {
-    update.role = input.role;
+    if ((input.role as string) === "platform_owner") {
+      throw permissionDenied();
+    }
+
+    update.role = input.role as ManagedPlatformRole;
   }
 
-  if (input.permissions !== undefined) {
+  if (input.permissions !== undefined || input.role !== undefined) {
+    const effectiveRole =
+      update.role ??
+      (
+        await PlatformUserModel.findOne({
+          _id: id,
+          role: { $in: ["platform_admin", "platform_support"] },
+        }).select("role").lean()
+      )?.role;
+
+    if (
+      effectiveRole !== "platform_admin" &&
+      effectiveRole !== "platform_support"
+    ) {
+      return null;
+    }
+
     update.permissions = resolvePermissions(
+      effectiveRole,
       input.permissions,
       actor,
     );
-  } else if (input.role !== undefined) {
-    update.permissions = getDefaultPermissionsForActor(
-      input.role,
-      actor,
-    );
+  }
+
+  const updateOperations: {
+    $set: typeof update;
+    $inc?: { tokenVersion: number };
+  } = {
+    $set: update,
+  };
+
+  // Changing a role invalidates all existing access tokens for that user.
+  if (input.role !== undefined) {
+    updateOperations.$inc = {
+      tokenVersion: 1,
+    };
   }
 
   return PlatformUserModel.findOneAndUpdate(
@@ -190,9 +232,7 @@ export async function updatePlatformUser(
       _id: id,
       role: { $in: ["platform_admin", "platform_support"] },
     },
-    {
-      $set: update,
-    },
+    updateOperations,
     {
       new: true,
       runValidators: true,
@@ -204,22 +244,44 @@ export async function updatePlatformUser(
 
 export async function setPlatformUserActiveStatus(
   id: string,
+  actor: PlatformActor,
   isActive: boolean,
 ) {
-  return PlatformUserModel.findOneAndUpdate(
+  if (id === actor.platformUserId && !isActive) {
+    throw permissionDenied();
+  }
+
+  const updatedUser = await PlatformUserModel.findOneAndUpdate(
     {
       _id: id,
       role: { $in: ["platform_admin", "platform_support"] },
+      isActive: { $ne: isActive },
     },
     {
       $set: { isActive },
-      $inc: { tokenVersion: 1 },
+      $inc: {
+        tokenVersion: 1,
+      },
     },
     {
       new: true,
       runValidators: true,
     },
   )
+    .select("-passwordHash")
+    .lean();
+
+  if (updatedUser) {
+    return updatedUser;
+  }
+
+  // Return the existing user if the requested status is already set.
+  // Do not increment tokenVersion unnecessarily.
+  return PlatformUserModel.findOne({
+    _id: id,
+    role: { $in: ["platform_admin", "platform_support"] },
+    isActive,
+  })
     .select("-passwordHash")
     .lean();
 }
@@ -277,9 +339,9 @@ export async function changePlatformPassword(
 
   if (result.modifiedCount !== 1) {
     throw new AppError(
-      ERROR_MESSAGES.INVALID_CREDENTIALS,
-      HTTP_STATUS.UNAUTHORIZED,
-      ERROR_CODES.INVALID_CREDENTIALS,
+      ERROR_MESSAGES.PASSWORD_UPDATE_CONFLICT,
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODES.PASSWORD_UPDATE_CONFLICT,
     );
   }
 

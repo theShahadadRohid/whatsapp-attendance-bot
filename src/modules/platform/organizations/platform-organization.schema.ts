@@ -37,11 +37,29 @@ const organizationSettingsSchema = z
   })
   .strict();
 
+const initialAdminSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(100),
+    email: z
+      .string()
+      .trim()
+      .email()
+      .max(254)
+      .transform((value) => value.toLowerCase()),
+    password: z.string().min(8).max(128),
+    confirmPassword: z.string().min(8).max(128),
+  })
+  .strict()
+  .refine((value) => value.password === value.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
 export const createPlatformOrganizationSchema = z
   .object({
     name: z.string().trim().min(2).max(150),
     slug: slugSchema,
-    ownerAdminId: objectIdSchema,
+    initialAdmin: initialAdminSchema,
     subscriptionId: objectIdSchema.nullable().optional(),
     settings: organizationSettingsSchema.partial().optional(),
   })
@@ -54,12 +72,9 @@ export const updatePlatformOrganizationSchema = z
     settings: organizationSettingsSchema.partial().optional(),
   })
   .strict()
-  .refine(
-    (value) => Object.keys(value).length > 0,
-    {
-      message: "At least one field must be provided.",
-    },
-  );
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "At least one field must be provided.",
+  });
 
 export const updateOrganizationStatusSchema = z
   .object({
