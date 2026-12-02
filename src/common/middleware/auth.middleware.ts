@@ -21,6 +21,7 @@ interface AdminAccessTokenPayload extends JwtPayload {
   sub: string;
   accountType: "admin";
   role: "manager";
+  tokenVersion: number;
 }
 
 interface EmployeeAccessTokenPayload extends JwtPayload {
@@ -77,7 +78,8 @@ function isAdminPayload(
     typeof decoded.sub === "string" &&
     Types.ObjectId.isValid(decoded.sub) &&
     decoded.accountType === "admin" &&
-    decoded.role === "manager"
+    decoded.role === "manager" &&
+    Number.isInteger(decoded.tokenVersion)
   );
 }
 
@@ -105,8 +107,8 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
     }
 
     const admin = await AdminModel.findById(decoded.sub)
-      .select("isActive role")
-      .lean();
+  .select("isActive role tokenVersion")
+  .lean();
 
     if (!admin || !admin.isActive) {
       throw unauthenticated();
@@ -115,6 +117,14 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
     if (admin.role !== "manager") {
       throw invalidToken();
     }
+
+    if ((admin.tokenVersion ?? 0) !== decoded.tokenVersion) {
+  throw new AppError(
+    ERROR_MESSAGES.TOKEN_REVOKED,
+    HTTP_STATUS.UNAUTHORIZED,
+    ERROR_CODES.TOKEN_REVOKED,
+  );
+}
 
     const authenticatedReq = req as AuthenticatedRequest;
 

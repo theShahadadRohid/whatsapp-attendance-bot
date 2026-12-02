@@ -1,6 +1,5 @@
 
-import { AppError } from "../../common/errors/app-error";
-import { env } from "../../config/env";
+import { AppError } from "../../common/errors/app-error.js";
 
 const EARTH_RADIUS_METERS = 6_371_000;
 
@@ -71,6 +70,9 @@ function validateCoordinates(location: Coordinates): void {
 /**
  * Validates an employee's GPS location against a registered
  * reference location and its allowed radius.
+ *
+ * The reference location and radius must be supplied by the
+ * organization-specific attendance configuration.
  */
 export function validateLocationWithinRadius(
   employeeLocation: Coordinates,
@@ -106,39 +108,4 @@ export function validateLocationWithinRadius(
   return {
     distanceMeters: Math.round(distanceMeters * 100) / 100,
   };
-}
-
-/**
- * Validates an employee's GPS location against the company office.
- */
-export function validateOfficeLocation(
-  employeeLocation: Coordinates,
-): { distanceMeters: number } {
-  const {
-    OFFICE_LATITUDE,
-    OFFICE_LONGITUDE,
-    OFFICE_LOCATION_RADIUS_METERS,
-  } = env;
-
-  if (
-    OFFICE_LATITUDE === undefined ||
-    OFFICE_LONGITUDE === undefined
-  ) {
-    throw new AppError(
-      "Company office location has not been configured.",
-      503,
-      "OFFICE_LOCATION_NOT_CONFIGURED",
-    );
-  }
-
-  return validateLocationWithinRadius(
-    employeeLocation,
-    {
-      latitude: OFFICE_LATITUDE,
-      longitude: OFFICE_LONGITUDE,
-    },
-    OFFICE_LOCATION_RADIUS_METERS,
-    "Sorry, you are not within the office location.",
-    "OUTSIDE_OFFICE_LOCATION",
-  );
 }

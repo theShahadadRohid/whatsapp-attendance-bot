@@ -41,6 +41,12 @@ const adminSchema = new Schema(
       required: true,
       default: true,
     },
+    tokenVersion: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+    },
   },
   {
     timestamps: true,

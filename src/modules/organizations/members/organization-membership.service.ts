@@ -93,6 +93,7 @@ async function getOrganizationOrThrow(organizationId: string) {
 }
 
 async function assertMemberExists(
+  organizationId: string,
   memberType: OrganizationMemberType,
   memberId: string,
 ) {
@@ -120,9 +121,12 @@ async function assertMemberExists(
     return;
   }
 
-  const employee = await EmployeeModel.findById(memberId)
-    .select("_id isActive")
-    .lean();
+const employee = await EmployeeModel.findOne({
+  _id: memberId,
+  organizationId,
+})
+  .select("_id isActive")
+  .lean();
 
   if (!employee || !employee.isActive) {
     throw new AppError(
@@ -198,7 +202,11 @@ export async function createOrganizationMembership(
     );
   }
 
-  await assertMemberExists(input.memberType, input.memberId);
+  await assertMemberExists(
+  input.organizationId,
+  input.memberType,
+  input.memberId,
+);
 
   try {
     const membershipData =
@@ -270,11 +278,14 @@ export async function listOrganizationMemberships(
           ? await AdminModel.findById(membership.memberId)
               .select("fullName email role isActive")
               .lean()
-          : await EmployeeModel.findById(membership.memberId)
-              .select(
-                "fullName employeeCode designation officialEmail phoneNumber isActive",
-              )
-              .lean();
+          : await EmployeeModel.findOne({
+    _id: membership.memberId,
+    organizationId: input.organizationId,
+  })
+    .select(
+      "fullName employeeCode designation officialEmail phoneNumber isActive",
+    )
+    .lean();
 
       return {
         ...membership,

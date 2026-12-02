@@ -115,6 +115,7 @@ export async function loginAdmin(input: LoginInput) {
     {
       accountType: "admin",
       role: admin.role,
+      tokenVersion: admin.tokenVersion ?? 0,
     },
     env.JWT_SECRET,
     {
@@ -276,5 +277,32 @@ export async function changeEmployeePassword(
 
   return {
     message: RESPONSE_MESSAGES.PASSWORD_CHANGED,
+  };
+}
+
+export async function logoutAdmin(adminId: string) {
+  const result = await AdminModel.updateOne(
+    {
+      _id: adminId,
+      role: "manager",
+      isActive: true,
+    },
+    {
+      $inc: {
+        tokenVersion: 1,
+      },
+    },
+  );
+
+  if (result.modifiedCount !== 1) {
+    throw new AppError(
+      ERROR_MESSAGES.UNAUTHENTICATED,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.UNAUTHENTICATED,
+    );
+  }
+
+  return {
+    message: "Logged out successfully.",
   };
 }
