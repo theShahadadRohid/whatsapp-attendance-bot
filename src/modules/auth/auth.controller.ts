@@ -9,6 +9,7 @@ import {
   logoutAdmin,
   logoutEmployee,
   changeAdminPassword,
+  getEmployeeAttendanceLocation
 } from "./auth.service.js";
 
 import type { AuthenticatedRequest } from "./auth.types.js";
@@ -166,6 +167,9 @@ export const getCurrentEmployee: RequestHandler = async (
       );
     }
 
+    const attendanceLocation =
+  await getEmployeeAttendanceLocation(employee);
+
     res.status(HTTP_STATUS.OK).json({
       success: true,
       data: {
@@ -175,6 +179,7 @@ export const getCurrentEmployee: RequestHandler = async (
         designation: employee.designation,
         officialEmail: employee.officialEmail,
         phoneNumber: employee.phoneNumber,
+        attendanceLocation,
         employmentType: employee.employmentType,
         ...(employee.employmentType === "remote" && employee.homeLocation
           ? {
