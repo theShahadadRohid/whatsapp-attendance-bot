@@ -23,9 +23,53 @@ import { APP_NAME } from "../../constants/app.constants.js";
 import { AUTH_TOKEN } from "../../constants/auth.constants.js";
 import { RESPONSE_MESSAGES } from "../../constants/response.constants.js";
 
-import { EmployeeModel } from "../employees/employee.model.js";
+import { EmployeeModel, type Employee } from "../employees/employee.model.js";
 import { OrganizationMembershipModel } from "../organizations/members/organization-membership.model.js";
 import { PlatformOrganizationModel } from "../platform/organizations/platform-organization.model.js";
+
+
+const REMOTE_ATTENDANCE_RADIUS_METERS = 25;
+
+export async function getEmployeeAttendanceLocation(
+  employee: Pick<Employee, "organizationId" | "employmentType" | "homeLocation">,
+) {
+  const organization = await PlatformOrganizationModel.findOne({
+    _id: employee.organizationId,
+    status: "active",
+  })
+    .select("settings.officeLocation settings.officeRadiusMeters")
+    .lean();
+
+  if (!organization) {
+    throw new AppError(
+      ERROR_MESSAGES.ORGANIZATION_SUSPENDED,
+      HTTP_STATUS.FORBIDDEN,
+      ERROR_CODES.ORGANIZATION_SUSPENDED,
+    );
+  }
+
+  if (employee.employmentType === "remote") {
+    if (!employee.homeLocation) return null;
+
+    return {
+      latitude: employee.homeLocation.latitude,
+      longitude: employee.homeLocation.longitude,
+      radiusMeters: REMOTE_ATTENDANCE_RADIUS_METERS,
+      label: "approved home location" as const,
+    };
+  }
+
+  const officeLocation = organization.settings?.officeLocation;
+
+  if (!officeLocation) return null;
+
+  return {
+    latitude: officeLocation.latitude,
+    longitude: officeLocation.longitude,
+    radiusMeters: organization.settings.officeRadiusMeters ?? 40,
+    label: "office" as const,
+  };
+}
 
 export async function getAdminOrganizations(
   adminId: string,
@@ -168,6 +212,9 @@ export async function loginEmployee(input: EmployeeLoginInput) {
     );
   }
 
+  const attendanceLocation =
+  await getEmployeeAttendanceLocation(employee);
+
   const accessToken = jwt.sign(
     {
       accountType: "employee",
@@ -194,6 +241,7 @@ export async function loginEmployee(input: EmployeeLoginInput) {
       designation: employee.designation,
       phoneNumber: employee.phoneNumber,
       officialEmail: employee.officialEmail,
+      attendanceLocation,
       employmentType: employee.employmentType,
       ...(employee.employmentType === "remote" && employee.homeLocation
         ? {
