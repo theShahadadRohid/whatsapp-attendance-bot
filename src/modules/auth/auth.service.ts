@@ -282,6 +282,32 @@ export async function changeEmployeePassword(
   };
 }
 
+export async function logoutEmployee(employeeId: string) {
+  const result = await EmployeeModel.updateOne(
+    {
+      _id: employeeId,
+      isActive: true,
+    },
+    {
+      $inc: {
+        tokenVersion: 1,
+      },
+    },
+  );
+
+  if (result.modifiedCount !== 1) {
+    throw new AppError(
+      ERROR_MESSAGES.UNAUTHENTICATED,
+      HTTP_STATUS.UNAUTHORIZED,
+      ERROR_CODES.UNAUTHENTICATED,
+    );
+  }
+
+  return {
+    message: "Logged out successfully.",
+  };
+}
+
 export async function logoutAdmin(adminId: string) {
   const result = await AdminModel.updateOne(
     {
