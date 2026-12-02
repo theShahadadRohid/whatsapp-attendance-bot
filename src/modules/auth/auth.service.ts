@@ -256,6 +256,7 @@ export async function changeEmployeePassword(
     {
       _id: employeeId,
       passwordHash: employee.passwordHash,
+      isActive: true,
     },
     {
       $set: {

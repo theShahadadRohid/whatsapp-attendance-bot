@@ -6,6 +6,7 @@ import {
   getCurrentAdmin,
   getCurrentEmployee,
   login,
+  changeAdminPasswordController,
   changeEmployeePasswordController,
   logoutAdminController,
 } from "./auth.controller.js";
@@ -13,6 +14,7 @@ import {
 import {
   employeeLoginSchema,
   loginSchema,
+  changeAdminPasswordSchema,
   changeEmployeePasswordSchema,
 } from "./auth.schema.js";
 
@@ -30,6 +32,13 @@ const authRouter = Router();
 authRouter.post("/login", validateBody(loginSchema), login);
 authRouter.get("/me", requireAuth, getCurrentAdmin);
 authRouter.post("/logout", requireAuth, logoutAdminController);
+
+authRouter.post(
+  "/change-password",
+  requireAuth,
+  validateBody(changeAdminPasswordSchema),
+  changeAdminPasswordController,
+);
 
 // Employee authentication.
 authRouter.post(

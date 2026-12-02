@@ -519,21 +519,25 @@ export async function deactivateEmployee(
     "employees.deactivate",
   );
 
-  const employee = await EmployeeModel.findOneAndUpdate(
-    {
-      _id: id,
-      organizationId,
+const employee = await EmployeeModel.findOneAndUpdate(
+  {
+    _id: id,
+    organizationId,
+    isActive: true,
+  },
+  {
+    $set: {
+      isActive: false,
     },
-    {
-      $set: {
-        isActive: false,
-      },
+    $inc: {
+      tokenVersion: 1,
     },
-    {
-      new: true,
-      runValidators: true,
-    },
-  ).lean();
+  },
+  {
+    new: true,
+    runValidators: true,
+  },
+).lean();
 
   if (!employee) {
     throw createEmployeeError(
