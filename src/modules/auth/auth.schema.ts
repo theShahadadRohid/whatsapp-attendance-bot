@@ -25,6 +25,26 @@ export const employeeLoginSchema = z.object({
 export type EmployeeLoginInput = z.infer<typeof employeeLoginSchema>;
 
 
+// Admin changes their own password.
+export const changeAdminPasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(128),
+    newPassword: z
+      .string()
+      .min(8, "Password must be at least 8 characters.")
+      .max(128),
+    confirmPassword: z.string().min(1).max(128),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
+export type ChangeAdminPasswordInput = z.infer<
+  typeof changeAdminPasswordSchema
+>;
+
+
 // Employee changes their own password
 export const changeEmployeePasswordSchema = z
   .object({

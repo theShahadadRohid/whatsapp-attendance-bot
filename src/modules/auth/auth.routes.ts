@@ -19,6 +19,7 @@ import {
 import {
   requireAuth,
   requireEmployeeAuth,
+  requireEmployeePasswordChangeAuth,
 } from "../../common/middleware/auth.middleware.js";
 
 import { validateBody } from "../../common/middleware/validate.middleware.js";
@@ -43,10 +44,10 @@ authRouter.get(
   getCurrentEmployee,
 );
 
-// Employees change their own passwords.
+// Employees can always access this endpoint to change their password.
 authRouter.post(
   "/employee/change-password",
-  requireEmployeeAuth,
+  requireEmployeePasswordChangeAuth,
   validateBody(changeEmployeePasswordSchema),
   changeEmployeePasswordController,
 );

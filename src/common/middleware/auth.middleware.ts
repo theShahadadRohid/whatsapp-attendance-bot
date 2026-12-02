@@ -89,6 +89,7 @@ function isEmployeePayload(
   return (
     typeof decoded !== "string" &&
     typeof decoded.sub === "string" &&
+    Types.ObjectId.isValid(decoded.sub) &&
     decoded.accountType === "employee" &&
     decoded.role === "employee" &&
     Number.isInteger(decoded.tokenVersion)
@@ -96,7 +97,6 @@ function isEmployeePayload(
 }
 
 // Organization admin authentication.
-// Legacy super_admin tokens are no longer accepted here.
 export const requireAuth: RequestHandler = async (req, _res, next) => {
   try {
     const token = getBearerToken(req.headers.authorization);
@@ -107,8 +107,8 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
     }
 
     const admin = await AdminModel.findById(decoded.sub)
-  .select("isActive role tokenVersion")
-  .lean();
+      .select("isActive role tokenVersion")
+      .lean();
 
     if (!admin || !admin.isActive) {
       throw unauthenticated();
@@ -119,12 +119,12 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
     }
 
     if ((admin.tokenVersion ?? 0) !== decoded.tokenVersion) {
-  throw new AppError(
-    ERROR_MESSAGES.TOKEN_REVOKED,
-    HTTP_STATUS.UNAUTHORIZED,
-    ERROR_CODES.TOKEN_REVOKED,
-  );
-}
+      throw new AppError(
+        ERROR_MESSAGES.TOKEN_REVOKED,
+        HTTP_STATUS.UNAUTHORIZED,
+        ERROR_CODES.TOKEN_REVOKED,
+      );
+    }
 
     const authenticatedReq = req as AuthenticatedRequest;
 
@@ -140,56 +140,69 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
   }
 };
 
-// Employee authentication.
-export const requireEmployeeAuth: RequestHandler = async (
-  req,
-  _res,
-  next,
-) => {
-  try {
-    const token = getBearerToken(req.headers.authorization);
-    const decoded = verifyAccessToken(token);
+// Shared employee authentication with optional password-change restriction.
+function createEmployeeAuthMiddleware(
+  allowPasswordChange: boolean,
+): RequestHandler {
+  return async (req, _res, next) => {
+    try {
+      const token = getBearerToken(req.headers.authorization);
+      const decoded = verifyAccessToken(token);
 
-    if (
-      !isEmployeePayload(decoded) ||
-      !Types.ObjectId.isValid(decoded.sub)
-    ) {
-      throw invalidToken();
+      if (!isEmployeePayload(decoded)) {
+        throw invalidToken();
+      }
+
+      const employee = await EmployeeModel.findById(decoded.sub)
+        .select("isActive tokenVersion mustChangePassword")
+        .lean();
+
+      if (!employee || !employee.isActive) {
+        throw new AppError(
+          ERROR_MESSAGES.EMPLOYEE_INACTIVE,
+          HTTP_STATUS.UNAUTHORIZED,
+          ERROR_CODES.EMPLOYEE_INACTIVE,
+        );
+      }
+
+      if ((employee.tokenVersion ?? 0) !== decoded.tokenVersion) {
+        throw new AppError(
+          ERROR_MESSAGES.TOKEN_REVOKED,
+          HTTP_STATUS.UNAUTHORIZED,
+          ERROR_CODES.TOKEN_REVOKED,
+        );
+      }
+
+      if (employee.mustChangePassword && !allowPasswordChange) {
+        throw new AppError(
+          "You must change your password before accessing this resource.",
+          HTTP_STATUS.FORBIDDEN,
+          ERROR_CODES.EMPLOYEE_PASSWORD_CHANGE_REQUIRED,
+        );
+      }
+
+      const authenticatedReq = req as AuthenticatedRequest;
+
+      authenticatedReq.auth = {
+        accountType: "employee",
+        employeeId: decoded.sub,
+        role: "employee",
+      };
+
+      next();
+    } catch (error) {
+      next(error);
     }
+  };
+}
 
-    const employee = await EmployeeModel.findById(decoded.sub)
-      .select("isActive tokenVersion")
-      .lean();
+// Normal employee routes require a completed password change.
+export const requireEmployeeAuth =
+  createEmployeeAuthMiddleware(false);
 
-    if (!employee || !employee.isActive) {
-      throw new AppError(
-        ERROR_MESSAGES.EMPLOYEE_INACTIVE,
-        HTTP_STATUS.UNAUTHORIZED,
-        ERROR_CODES.EMPLOYEE_INACTIVE,
-      );
-    }
-
-    if ((employee.tokenVersion ?? 0) !== decoded.tokenVersion) {
-      throw new AppError(
-        ERROR_MESSAGES.TOKEN_REVOKED,
-        HTTP_STATUS.UNAUTHORIZED,
-        ERROR_CODES.TOKEN_REVOKED,
-      );
-    }
-
-    const authenticatedReq = req as AuthenticatedRequest;
-
-    authenticatedReq.auth = {
-      accountType: "employee",
-      employeeId: decoded.sub,
-      role: "employee",
-    };
-
-    next();
-  } catch (error) {
-    next(error);
-  }
-};
+// Only the password-change route can use this middleware.
+export const requireEmployeePasswordChangeAuth =
+  createEmployeeAuthMiddleware(true);
 
 // Platform authorization must use the separate platform auth middleware.
 export const requireSuperAdmin: RequestHandler = (_req, _res, next) => {
