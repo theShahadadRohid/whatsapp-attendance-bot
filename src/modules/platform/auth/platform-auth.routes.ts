@@ -9,6 +9,7 @@ import {
 
 import {
   platformLoginController,
+  platformLogoutController,
 } from "./platform-auth.controller.js";
 
 import {
@@ -38,6 +39,12 @@ router.get(
       data: authenticatedReq.platformAuth,
     });
   },
+);
+
+router.post(
+  "/logout",
+  requirePlatformAuth,
+  platformLogoutController,
 );
 
 export default router;
