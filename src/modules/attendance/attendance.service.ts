@@ -638,52 +638,115 @@ export async function getAttendanceDashboard(
   organizationId: string,
   date?: string,
 ) {
-  const {  timeZone } = await getCompanyRules(organizationId);
+  const { timeZone } = await getCompanyRules(organizationId);
 
   const targetDate = date ?? getLocalDateTime(new Date(), timeZone).date;
 
   validateDashboardDate(targetDate);
 
-  const [employees, records] = await Promise.all([
+  const [employees, records, rankedRecords] = await Promise.all([
     EmployeeModel.find({ organizationId, isActive: true })
       .select("_id employeeCode fullName phoneNumber employmentType department")
       .sort({ fullName: 1 }),
 
-    Attendance.find({ organizationId, date: targetDate }).select("employee status")
+    Attendance.find({ organizationId, date: targetDate }).select(
+      "employee status",
+    ),
+
+    Attendance.find({
+      organizationId,
+      date: targetDate,
+      checkInAt: { $exists: true, $ne: null },
+    })
+      .select("employee checkInAt checkOutAt isAutoCheckout")
+      .populate<{
+        employee: {
+          _id: Types.ObjectId;
+          employeeCode: string;
+          fullName: string;
+          phoneNumber: string;
+        } | null;
+      }>(
+        "employee",
+        "_id employeeCode fullName phoneNumber",
+      )
+      .lean(),
   ]);
 
   const activeEmployeeIds = new Set(
-  employees.map((employee) => employee._id.toString()),
-);
+    employees.map((employee) => employee._id.toString()),
+  );
 
-const activeRecords = records.filter((record) =>
-  activeEmployeeIds.has(record.employee.toString()),
-);
+  const activeRecords = records.filter((record) =>
+    activeEmployeeIds.has(record.employee.toString()),
+  );
 
-const recordedEmployeeIds = new Set(
-  activeRecords.map((record) => record.employee.toString()),
-);
+  const recordedEmployeeIds = new Set(
+    activeRecords.map((record) => record.employee.toString()),
+  );
 
   const notCheckedInEmployees = employees.filter(
     (employee) => !recordedEmployeeIds.has(employee._id.toString()),
   );
 
+  const checkedInRecords = rankedRecords.filter(
+    (record) => record.checkInAt,
+  );
+
+  const attendanceDayComplete =
+    checkedInRecords.length > 0 &&
+    checkedInRecords.every((record) => Boolean(record.checkOutAt));
+
+  const topAttendanceEmployees = attendanceDayComplete
+    ? rankedRecords
+        .filter(
+          (record) =>
+            record.checkInAt &&
+            record.checkOutAt &&
+            !record.isAutoCheckout &&
+            record.employee,
+        )
+        .map((record) => ({
+          employee: {
+            _id: record.employee!._id.toString(),
+            employeeCode: record.employee!.employeeCode,
+            fullName: record.employee!.fullName,
+            phoneNumber: record.employee!.phoneNumber,
+          },
+          durationMinutes: Math.max(
+            0,
+            Math.floor(
+              (new Date(record.checkOutAt!).getTime() -
+                new Date(record.checkInAt!).getTime()) /
+                60000,
+            ),
+          ),
+        }))
+        .sort((a, b) => b.durationMinutes - a.durationMinutes)
+        .slice(0, 3)
+    : [];
+
   return {
     date: targetDate,
-   summary: {
-  totalEmployees: employees.length,
-  present: activeRecords.filter((record) => record.status === "present").length,
-  late: activeRecords.filter((record) => record.status === "late").length,
-  absent: activeRecords.filter((record) => record.status === "absent").length,
-  notCheckedIn: notCheckedInEmployees.length,
-},
+    summary: {
+      totalEmployees: employees.length,
+      present: activeRecords.filter((record) => record.status === "present")
+        .length,
+      late: activeRecords.filter((record) => record.status === "late").length,
+      absent: activeRecords.filter((record) => record.status === "absent")
+        .length,
+      notCheckedIn: notCheckedInEmployees.length,
+    },
     notCheckedInEmployees,
+    attendanceDayComplete,
+    topAttendanceEmployees,
   };
 }
 
 /**
  * Returns paginated attendance records with optional filters.
  */
+
 export async function listAttendanceRecords(
   organizationId: string,
   options: AttendanceListOptions = {},
@@ -742,7 +805,10 @@ export async function listAttendanceRecords(
   }
 
   if (options.search?.trim()) {
-    const searchRegex = new RegExp(escapeRegex(options.search.trim()), "i");
+    const searchRegex = new RegExp(
+      escapeRegex(options.search.trim()),
+      "i",
+    );
 
     const matchingEmployees = await EmployeeModel.find({
       organizationId,
@@ -770,18 +836,34 @@ export async function listAttendanceRecords(
     filter.employee = { $in: matchingEmployees };
   }
 
-  const [records, totalRecords] = await Promise.all([
-    Attendance.find(filter)
-      .populate(
-        "employee",
-        "employeeCode fullName phoneNumber employmentType department",
-      )
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit),
+  const allRecords = await Attendance.find(filter)
+    .populate(
+      "employee",
+      "employeeCode fullName phoneNumber employmentType department",
+    );
 
-    Attendance.countDocuments(filter),
-  ]);
+  allRecords.sort((first, second) => {
+    const firstCheckIn = first.checkInAt
+      ? new Date(first.checkInAt).getTime()
+      : Number.MAX_SAFE_INTEGER;
+
+    const secondCheckIn = second.checkInAt
+      ? new Date(second.checkInAt).getTime()
+      : Number.MAX_SAFE_INTEGER;
+
+    if (firstCheckIn !== secondCheckIn) {
+      return firstCheckIn - secondCheckIn;
+    }
+
+    return first._id.toString().localeCompare(second._id.toString());
+  });
+
+  const totalRecords = allRecords.length;
+
+  const records = allRecords.slice(
+    (page - 1) * limit,
+    page * limit,
+  );
 
   return {
     date: targetDate,
@@ -794,6 +876,7 @@ export async function listAttendanceRecords(
     },
   };
 }
+
 
 interface EmployeeAttendanceHistoryOptions {
   from?: string;
