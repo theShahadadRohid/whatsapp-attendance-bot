@@ -9,6 +9,7 @@ import {
   changeAdminPasswordController,
   changeEmployeePasswordController,
   logoutAdminController,
+  logoutEmployeeController,
 } from "./auth.controller.js";
 
 import {
@@ -51,6 +52,12 @@ authRouter.get(
   "/employee/me",
   requireEmployeeAuth,
   getCurrentEmployee,
+);
+
+authRouter.post(
+  "/employee/logout",
+  requireEmployeePasswordChangeAuth,
+  logoutEmployeeController,
 );
 
 // Employees can always access this endpoint to change their password.
