@@ -37,9 +37,9 @@ function getAdminId(req: Parameters<RequestHandler>[0]): string {
 }
 
 function getOrganizationId(req: Parameters<RequestHandler>[0]): string {
-  const organizationId = req.params.organizationId as string | undefined;
+  const organizationId = req.params.organizationId;
 
-  if (!organizationId) {
+  if (typeof organizationId !== "string" || !organizationId) {
     throw new AppError(
       ERROR_MESSAGES.INVALID_ID,
       HTTP_STATUS.BAD_REQUEST,
@@ -61,10 +61,7 @@ export const createOrganizationMembershipController: RequestHandler =
         organizationId,
       });
 
-      const membership = await createOrganizationMembership(
-        adminId,
-        input,
-      );
+      const membership = await createOrganizationMembership(adminId, input);
 
       res.status(HTTP_STATUS.CREATED).json({
         success: true,

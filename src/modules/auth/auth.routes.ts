@@ -1,4 +1,5 @@
-import { Router } from "express";
+
+import { Router, type RequestHandler } from "express";
 
 import {
   employeeLogin,
@@ -6,16 +7,13 @@ import {
   getCurrentEmployee,
   login,
   changeEmployeePasswordController,
-  forgotEmployeePasswordController,
-  listPasswordResetRequestsController,
-  adminResetEmployeePasswordController,
+  resetEmployeePasswordController,
 } from "./auth.controller.js";
 
 import {
   employeeLoginSchema,
   loginSchema,
   changeEmployeePasswordSchema,
-  forgotEmployeePasswordSchema,
   adminResetEmployeePasswordSchema,
 } from "./auth.schema.js";
 
@@ -24,16 +22,44 @@ import {
   requireEmployeeAuth,
 } from "../../common/middleware/auth.middleware.js";
 
+import { requireOrganizationAccess } from "../../common/middleware/organization.middleware.js";
+import { requireOrganizationPermission } from "../../common/middleware/permission.middleware.js";
 import { validateBody } from "../../common/middleware/validate.middleware.js";
 import { employeeIdSchema } from "../employees/employee.schema.js";
 
 const authRouter = Router();
 
-// Admin authentication
+const validateOrganizationAndEmployeeIds: RequestHandler = (
+  req,
+  _res,
+  next,
+) => {
+  const organizationResult = employeeIdSchema.safeParse(
+    req.params.organizationId,
+  );
+
+  const employeeResult = employeeIdSchema.safeParse(
+    req.params.employeeId,
+  );
+
+  if (!organizationResult.success) {
+    next(organizationResult.error);
+    return;
+  }
+
+  if (!employeeResult.success) {
+    next(employeeResult.error);
+    return;
+  }
+
+  next();
+};
+
+// Admin authentication.
 authRouter.post("/login", validateBody(loginSchema), login);
 authRouter.get("/me", requireAuth, getCurrentAdmin);
 
-// Employee authentication
+// Employee authentication.
 authRouter.post(
   "/employee/login",
   validateBody(employeeLoginSchema),
@@ -46,7 +72,7 @@ authRouter.get(
   getCurrentEmployee,
 );
 
-// Employee password management
+// Employees change their own passwords.
 authRouter.post(
   "/employee/change-password",
   requireEmployeeAuth,
@@ -54,34 +80,15 @@ authRouter.post(
   changeEmployeePasswordController,
 );
 
+// Organization admins reset an employee password.
 authRouter.post(
-  "/employee/forgot-password",
-  validateBody(forgotEmployeePasswordSchema),
-  forgotEmployeePasswordController,
-);
-
-// Admin password reset management
-authRouter.get(
-  "/employee/password-reset-requests",
+  "/employee/:organizationId/:employeeId/reset-password",
   requireAuth,
-  listPasswordResetRequestsController,
-);
-
-authRouter.post(
-  "/employee/password-reset-requests/:requestId/reset",
-  requireAuth,
-  (req, _res, next) => {
-    const result = employeeIdSchema.safeParse(req.params.requestId);
-
-    if (!result.success) {
-      next(result.error);
-      return;
-    }
-
-    next();
-  },
+  validateOrganizationAndEmployeeIds,
+  requireOrganizationAccess,
+  requireOrganizationPermission("employees.update"),
   validateBody(adminResetEmployeePasswordSchema),
-  adminResetEmployeePasswordController,
+  resetEmployeePasswordController,
 );
 
 export { authRouter };

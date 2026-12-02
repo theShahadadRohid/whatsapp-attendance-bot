@@ -5,9 +5,7 @@ import { AppError } from "../../../common/errors/app-error.js";
 import { ERROR_CODES } from "../../../common/errors/error-codes.js";
 import { ERROR_MESSAGES } from "../../../common/errors/error-messages.js";
 import { HTTP_STATUS } from "../../../common/errors/error-status.js";
-
 import { hasOrganizationPermission } from "../../../constants/permissions.js";
-import type { OrganizationPermission } from "../../../constants/permissions.js";
 
 import { AdminModel } from "../../auth/admin.model.js";
 import { EmployeeModel } from "../../employees/employee.model.js";
@@ -27,7 +25,9 @@ import type {
 async function assertOrganizationPermission(
   organizationId: string,
   adminId: string,
-  requiredPermission: OrganizationPermission,
+  requiredPermission:
+    | "organization.members.view"
+    | "organization.members.manage",
 ) {
   const admin = await AdminModel.findById(adminId)
     .select("_id isActive")
@@ -54,7 +54,7 @@ async function assertOrganizationPermission(
     !membership ||
     !hasOrganizationPermission(
       membership.role,
-      membership.permissions,
+      membership.permissions ?? [],
       requiredPermission,
     )
   ) {
@@ -174,7 +174,7 @@ export async function createOrganizationMembership(
     "organization.members.manage",
   );
 
-  // Only the organization owner can add other admin accounts.
+  // Only the owner can add another admin account.
   if (
     input.memberType === "admin" &&
     actorMembership.role !== "owner"
@@ -337,7 +337,7 @@ export async function updateOrganizationMembership(
     );
   }
 
-  // The owner membership cannot be modified through this endpoint.
+  // The owner membership cannot be changed through this endpoint.
   if (target.memberType === "admin" && target.role === "owner") {
     throw new AppError(
       "The organization owner membership cannot be changed here.",
