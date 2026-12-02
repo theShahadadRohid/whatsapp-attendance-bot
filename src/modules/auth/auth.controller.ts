@@ -7,6 +7,7 @@ import {
   getAdminOrganizations,
   changeEmployeePassword,
   logoutAdmin,
+  logoutEmployee,
   changeAdminPassword,
 } from "./auth.service.js";
 
@@ -110,6 +111,34 @@ export const logoutAdminController: RequestHandler = async (
   }
 };
 
+export const logoutEmployeeController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const authenticatedReq = req as AuthenticatedRequest;
+    const user = authenticatedReq.auth;
+
+    if (!user || user.accountType !== "employee") {
+      throw new AppError(
+        "Employee authentication required.",
+        HTTP_STATUS.UNAUTHORIZED,
+        ERROR_CODES.UNAUTHENTICATED,
+      );
+    }
+
+    const result = await logoutEmployee(user.employeeId);
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getCurrentEmployee: RequestHandler = async (
   req,
   res,
@@ -194,7 +223,6 @@ export const changeEmployeePasswordController: RequestHandler = async (
     next(error);
   }
 };
-
 
 export const changeAdminPasswordController: RequestHandler = async (
   req,
