@@ -7,6 +7,7 @@ import {
   getAdminOrganizations,
   changeEmployeePassword,
   logoutAdmin,
+  changeAdminPassword,
 } from "./auth.service.js";
 
 import type { AuthenticatedRequest } from "./auth.types.js";
@@ -184,6 +185,35 @@ export const changeEmployeePasswordController: RequestHandler = async (
       user.employeeId,
       req.body,
     );
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+export const changeAdminPasswordController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const authenticatedReq = req as AuthenticatedRequest;
+    const user = authenticatedReq.auth;
+
+    if (!user || user.accountType !== "admin") {
+      throw new AppError(
+        "Authentication required.",
+        HTTP_STATUS.UNAUTHORIZED,
+        ERROR_CODES.UNAUTHENTICATED,
+      );
+    }
+
+    const result = await changeAdminPassword(user.adminId, req.body);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
