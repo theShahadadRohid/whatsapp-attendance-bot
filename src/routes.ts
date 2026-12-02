@@ -10,15 +10,18 @@ import { employeeAttendanceRouter } from "./modules/attendance/employee-attendan
 import platformAuthRouter from "./modules/platform/auth/platform-auth.routes.js";
 import platformUsersRouter from "./modules/platform/users/platform-user.routes.js";
 import platformOrganizationsRouter from "./modules/platform/organizations/platform-organization.routes.js";
+import platformDashboardRouter from "./modules/platform/dashboard/platform-dashboard.routes.js";
 
 import { organizationMembershipRouter } from "./modules/organizations/members/organization-membership.routes.js";
 
 export const apiRouter = Router();
 
 // Platform routes.
+// Platform routes.
 apiRouter.use("/platform/auth", platformAuthRouter);
 apiRouter.use("/platform/users", platformUsersRouter);
 apiRouter.use("/platform/organizations", platformOrganizationsRouter);
+apiRouter.use("/platform/dashboard", platformDashboardRouter);
 
 // Organization-scoped employee management.
 apiRouter.use(
