@@ -15,6 +15,7 @@ import platformDashboardRouter from "./modules/platform/dashboard/platform-dashb
 import { organizationMembershipRouter } from "./modules/organizations/members/organization-membership.routes.js";
 import { organizationSettingsRouter } from "./modules/organizations/settings/organization-settings.routes.js";
 import { accountRouter } from "./modules/accounts/account.routes.js";
+import { employeeProfileRouter } from "./modules/employees/employee-profile.routes.js";
 
 export const apiRouter = Router();
 
@@ -51,6 +52,9 @@ apiRouter.use(
   "/organizations/:organizationId/attendance",
   attendanceRouter,
 );
+
+// Employee self-service profile routes.
+apiRouter.use("/employee/profile", employeeProfileRouter);
 
 // Employee self-service attendance routes.
 apiRouter.use("/employee/attendance", employeeAttendanceRouter);
