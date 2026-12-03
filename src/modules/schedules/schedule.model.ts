@@ -4,7 +4,7 @@ import mongoose, { Schema } from "mongoose";
 import type {
   CompanySchedule as CompanyScheduleType,
   CompanyHoliday as CompanyHolidayType,
-} from "./schedule.types";
+} from "./schedule.types.js";
 
 const checkInRulesSchema = new Schema(
   {
@@ -37,22 +37,37 @@ const checkInRulesSchema = new Schema(
   { _id: false },
 );
 
-const checkOutRulesSchema = new Schema(
+const checkoutPolicySchema = new Schema(
   {
     earlyCheckoutBefore: {
       type: String,
       required: true,
-      default: "18:30",
     },
     normalCheckoutUntil: {
       type: String,
       required: true,
-      default: "19:00",
     },
-    noteRequiredAfter: {
-      type: String,
+  },
+  { _id: false },
+);
+
+const checkOutRulesSchema = new Schema(
+  {
+    intern: {
+      type: checkoutPolicySchema,
       required: true,
-      default: "19:00",
+      default: () => ({
+        earlyCheckoutBefore: "17:00",
+        normalCheckoutUntil: "18:00",
+      }),
+    },
+    normalEmployee: {
+      type: checkoutPolicySchema,
+      required: true,
+      default: () => ({
+        earlyCheckoutBefore: "18:30",
+        normalCheckoutUntil: "19:30",
+      }),
     },
     latestCheckoutTime: {
       type: String,
@@ -73,6 +88,23 @@ const checkOutRulesSchema = new Schema(
       type: Boolean,
       required: true,
       default: true,
+    },
+
+    // Legacy fields retained during frontend migration.
+    earlyCheckoutBefore: {
+      type: String,
+      required: true,
+      default: "18:30",
+    },
+    normalCheckoutUntil: {
+      type: String,
+      required: true,
+      default: "19:00",
+    },
+    noteRequiredAfter: {
+      type: String,
+      required: true,
+      default: "19:00",
     },
   },
   { _id: false },
@@ -170,7 +202,6 @@ const companyScheduleSchema = new Schema<CompanyScheduleType>(
   },
 );
 
-// During migration, legacy documents without organizationId are excluded.
 companyScheduleSchema.index(
   { organizationId: 1, key: 1 },
   {

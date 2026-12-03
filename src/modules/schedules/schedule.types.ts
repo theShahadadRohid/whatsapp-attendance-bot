@@ -1,15 +1,6 @@
 import { Types } from "mongoose";
 
-/**
- * Default working days for a newly created organization.
- * JavaScript weekday numbers: Sunday = 0, Saturday = 6.
- */
 export const WORKING_DAYS = [0, 1, 2, 3, 4] as const;
-
-/**
- * All valid weekday values. An organization may configure any combination
- * of Sunday through Saturday as its working days.
- */
 export const DAYS_OF_WEEK = [0, 1, 2, 3, 4, 5, 6] as const;
 
 export type WorkingDay = (typeof DAYS_OF_WEEK)[number];
@@ -22,14 +13,23 @@ export interface CheckInRules {
   lateReasonRequired: boolean;
 }
 
-export interface CheckOutRules {
+export interface CheckoutPolicy {
   earlyCheckoutBefore: string;
   normalCheckoutUntil: string;
-  noteRequiredAfter: string;
+}
+
+export interface CheckOutRules {
+  intern: CheckoutPolicy;
+  normalEmployee: CheckoutPolicy;
   latestCheckoutTime: string;
   autoCheckoutEnabled: boolean;
   autoCheckoutTime: string;
   flagAutoCheckoutForReview: boolean;
+
+  // Legacy fields retained for existing clients/documents.
+  earlyCheckoutBefore: string;
+  normalCheckoutUntil: string;
+  noteRequiredAfter: string;
 }
 
 export interface AbsenceRules {
@@ -40,14 +40,7 @@ export interface AbsenceRules {
 export interface CompanySchedule {
   organizationId?: Types.ObjectId;
   key: "company";
-
-  /**
-   * Legacy schedule snapshot retained for compatibility with existing
-   * MongoDB documents. The authoritative timezone is
-   * PlatformOrganization.settings.timezone.
-   */
   timeZone: string;
-
   workingDays: WorkingDay[];
   checkIn: CheckInRules;
   checkOut: CheckOutRules;

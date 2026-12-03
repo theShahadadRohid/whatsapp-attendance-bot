@@ -1,3 +1,4 @@
+
 import type { Types } from "mongoose";
 
 export const ATTENDANCE_STATUSES = [
@@ -19,9 +20,18 @@ export type CheckInStatus = (typeof CHECK_IN_STATUSES)[number];
 export const CHECK_OUT_STATUSES = [
   "early",
   "normal",
+  "late",
 ] as const;
 
 export type CheckOutStatus = (typeof CHECK_OUT_STATUSES)[number];
+
+export const CHECK_OUT_REASON_TYPES = [
+  "personal_work",
+  "work_related",
+] as const;
+
+export type CheckOutReasonType =
+  (typeof CHECK_OUT_REASON_TYPES)[number];
 
 export const ATTENDANCE_ACTION_METHODS = [
   "employee",
@@ -55,6 +65,8 @@ export interface AttendanceRecord {
   checkOutAt?: Date;
   checkOutStatus?: CheckOutStatus;
   checkOutNote?: string;
+  checkOutReasonType?: CheckOutReasonType | undefined;
+  isHardWorking: boolean;
   checkOutLocation?: AttendanceLocation;
   checkOutMethod?: AttendanceActionMethod;
   checkOutRecordedBy?: Types.ObjectId;

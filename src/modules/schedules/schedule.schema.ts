@@ -35,14 +35,24 @@ const checkInRulesSchema = z.object({
   lateReasonRequired: z.boolean().optional(),
 });
 
-const checkOutRulesSchema = z.object({
+const checkoutPolicySchema = z.object({
   earlyCheckoutBefore: timeSchema.optional(),
   normalCheckoutUntil: timeSchema.optional(),
-  noteRequiredAfter: timeSchema.optional(),
+});
+
+const checkOutRulesSchema = z.object({
+  intern: checkoutPolicySchema.optional(),
+  normalEmployee: checkoutPolicySchema.optional(),
+
   latestCheckoutTime: timeSchema.optional(),
   autoCheckoutEnabled: z.boolean().optional(),
   autoCheckoutTime: timeSchema.optional(),
   flagAutoCheckoutForReview: z.boolean().optional(),
+
+  // Legacy fields accepted during frontend migration.
+  earlyCheckoutBefore: timeSchema.optional(),
+  normalCheckoutUntil: timeSchema.optional(),
+  noteRequiredAfter: timeSchema.optional(),
 });
 
 const absenceRulesSchema = z.object({
@@ -52,7 +62,6 @@ const absenceRulesSchema = z.object({
 
 export const updateCompanyScheduleSchema = z
   .object({
-    // Timezone is managed only through organization settings.
     workingDays: z
       .array(workingDaySchema)
       .min(1, "At least one working day must be selected.")
@@ -100,5 +109,4 @@ export type UpdateCompanySchedulePayload = z.infer<
 >;
 
 export type CreateHolidayPayload = z.infer<typeof createHolidaySchema>;
-
 export type UpdateHolidayPayload = z.infer<typeof updateHolidaySchema>;

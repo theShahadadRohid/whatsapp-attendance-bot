@@ -13,6 +13,7 @@ export const checkInSchema = z.object({
 
 export const checkOutSchema = z.object({
   note: z.string().trim().min(1).max(500).optional(),
+  reasonType: z.enum(["personal_work", "work_related"]).optional(),
   location: attendanceLocationSchema,
 });
 

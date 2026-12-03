@@ -1,3 +1,4 @@
+
 import mongoose, { Schema } from "mongoose";
 
 import type { AttendanceRecord } from "./attendance.types.js";
@@ -7,6 +8,7 @@ import {
   ATTENDANCE_ACTION_METHODS,
   CHECK_IN_STATUSES,
   CHECK_OUT_STATUSES,
+  CHECK_OUT_REASON_TYPES,
 } from "./attendance.types.js";
 
 const locationSchema = new Schema(
@@ -98,6 +100,17 @@ const attendanceSchema = new Schema<AttendanceRecord>(
       maxlength: 500,
     },
 
+    checkOutReasonType: {
+      type: String,
+      enum: CHECK_OUT_REASON_TYPES,
+    },
+
+    isHardWorking: {
+      type: Boolean,
+      required: true,
+      default: false,
+    },
+
     checkOutLocation: {
       type: locationSchema,
     },
@@ -157,8 +170,6 @@ const attendanceSchema = new Schema<AttendanceRecord>(
   },
 );
 
-// One attendance record per employee per organization per date.
-// Legacy records without organizationId are excluded during migration.
 attendanceSchema.index(
   {
     organizationId: 1,
@@ -174,7 +185,6 @@ attendanceSchema.index(
   },
 );
 
-// Organization attendance listing.
 attendanceSchema.index(
   {
     organizationId: 1,
@@ -186,7 +196,6 @@ attendanceSchema.index(
   },
 );
 
-// Organization attendance review listing.
 attendanceSchema.index(
   {
     organizationId: 1,

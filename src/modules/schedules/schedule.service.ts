@@ -64,7 +64,7 @@ export async function getCompanySchedule(organizationId: string) {
 
   const timeZone = organization.settings?.timezone ?? "Asia/Dhaka";
 
-  return CompanySchedule.findOneAndUpdate(
+  const schedule = await CompanySchedule.findOneAndUpdate(
     {
       organizationId: organizationObjectId,
       key: COMPANY_SCHEDULE_KEY,
@@ -83,21 +83,93 @@ export async function getCompanySchedule(organizationId: string) {
       setDefaultsOnInsert: true,
     },
   );
+
+  // Initialize missing checkout policies for existing schedules.
+  // Existing organization-specific values are never overwritten.
+  const checkoutDefaults = {
+    "checkOut.intern.earlyCheckoutBefore": "17:00",
+    "checkOut.intern.normalCheckoutUntil": "18:00",
+    "checkOut.normalEmployee.earlyCheckoutBefore": "18:30",
+    "checkOut.normalEmployee.normalCheckoutUntil": "19:30",
+  };
+
+  let needsSave = false;
+
+  for (const [path, defaultValue] of Object.entries(checkoutDefaults)) {
+    const currentValue = schedule.get(path);
+
+    if (currentValue === undefined || currentValue === null) {
+      schedule.set(path, defaultValue);
+      needsSave = true;
+    }
+  }
+
+  if (needsSave) {
+    await schedule.save();
+  }
+
+  return schedule;
 }
 
 /**
  * Updates one organization's schedule.
  */
+
 export async function updateCompanySchedule(
   organizationId: string,
   input: UpdateCompanySchedulePayload,
 ) {
   const schedule = await getCompanySchedule(organizationId);
 
-  schedule.set(input);
+  if (input.workingDays !== undefined) {
+    schedule.set("workingDays", input.workingDays);
+  }
+
+  if (input.checkIn) {
+    for (const [key, value] of Object.entries(input.checkIn)) {
+      if (value !== undefined) {
+        schedule.set(`checkIn.${key}`, value);
+      }
+    }
+  }
+
+  if (input.checkOut) {
+    const { intern, normalEmployee, ...sharedRules } = input.checkOut;
+
+    if (intern) {
+      for (const [key, value] of Object.entries(intern)) {
+        if (value !== undefined) {
+          schedule.set(`checkOut.intern.${key}`, value);
+        }
+      }
+    }
+
+    if (normalEmployee) {
+      for (const [key, value] of Object.entries(normalEmployee)) {
+        if (value !== undefined) {
+          schedule.set(`checkOut.normalEmployee.${key}`, value);
+        }
+      }
+    }
+
+    for (const [key, value] of Object.entries(sharedRules)) {
+      if (value !== undefined) {
+        schedule.set(`checkOut.${key}`, value);
+      }
+    }
+  }
+
+  if (input.absence) {
+    for (const [key, value] of Object.entries(input.absence)) {
+      if (value !== undefined) {
+        schedule.set(`absence.${key}`, value);
+      }
+    }
+  }
 
   return schedule.save();
 }
+
 
 /**
  * Creates a holiday for one organization.

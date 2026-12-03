@@ -331,6 +331,7 @@ export async function checkInEmployee(
 /**
  * Employee checkout.
  */
+
 export async function checkOutEmployee(
   organizationId: string,
   employeeId: string,
@@ -345,6 +346,7 @@ export async function checkOutEmployee(
       "INVALID_ADMIN_ID",
     );
   }
+
   const employee = await getActiveEmployee(employeeId, organizationId);
   const { schedule, timeZone } = await getCompanyRules(organizationId);
   const local = getLocalDateTime(now, timeZone);
@@ -389,37 +391,82 @@ export async function checkOutEmployee(
     );
   }
 
-  if (local.time > rules.noteRequiredAfter && !input.note?.trim()) {
+  // Select checkout policy using the employee's designation.
+  const isIntern =
+    employee.designation.trim().toLowerCase() === "intern";
+
+  const policy = isIntern
+    ? rules.intern
+    : rules.normalEmployee;
+
+  let checkoutStatus: "early" | "normal" | "late";
+
+  if (local.time < policy.earlyCheckoutBefore) {
+    checkoutStatus = "early";
+  } else if (local.time <= policy.normalCheckoutUntil) {
+    checkoutStatus = "normal";
+  } else {
+    checkoutStatus = "late";
+  }
+
+  // Early and late checkout both require an explanation.
+  if (
+    (checkoutStatus === "early" || checkoutStatus === "late") &&
+    !input.note?.trim()
+  ) {
     throw new AppError(
-      "A note is required for checkout after 7:00 PM.",
+      checkoutStatus === "early"
+        ? "A reason is required for early checkout."
+        : "A reason is required for late checkout.",
       400,
       "CHECKOUT_NOTE_REQUIRED",
     );
   }
 
-  attendance.checkOutAt = now;
+  // Late checkout must have a reason category.
+  if (checkoutStatus === "late" && !input.reasonType) {
+    throw new AppError(
+      "Please select a reason for late checkout.",
+      400,
+      "CHECKOUT_REASON_TYPE_REQUIRED",
+    );
+  }
 
-  attendance.checkOutStatus =
-    local.time < rules.earlyCheckoutBefore ? "early" : "normal";
+  attendance.checkOutAt = now;
+  attendance.checkOutStatus = checkoutStatus;
 
   if (input.note?.trim()) {
     attendance.checkOutNote = input.note.trim();
   }
 
+  if (checkoutStatus === "late") {
+    attendance.checkOutReasonType = input.reasonType;
+    attendance.isHardWorking =
+      input.reasonType === "work_related";
+  } else {
+    attendance.checkOutReasonType = undefined;
+    attendance.isHardWorking = false;
+  }
+
   attendance.isAutoCheckout = false;
 
   if (input.location) {
-  attendance.checkOutLocation = input.location;
-}
+    attendance.checkOutLocation = input.location;
+  }
 
-  attendance.checkOutMethod = recordedByAdminId ? "admin" : "employee";
+  attendance.checkOutMethod = recordedByAdminId
+    ? "admin"
+    : "employee";
 
   if (recordedByAdminId) {
-    attendance.checkOutRecordedBy = new Types.ObjectId(recordedByAdminId);
+    attendance.checkOutRecordedBy = new Types.ObjectId(
+      recordedByAdminId,
+    );
   }
 
   return attendance.save();
 }
+
 
 function isValidCalendarDate(date: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -1103,6 +1150,7 @@ export async function getAttendanceReviewQueue(
  * Allows an authorized manager to correct an attendance record.
  * All corrections are recorded with the manager's ID and reason.
  */
+
 export async function correctAttendance(
   organizationId: string,
   attendanceId: string,
@@ -1132,14 +1180,24 @@ export async function correctAttendance(
 
   const { schedule, timeZone: organizationTimeZone } =
     await getCompanyRules(organizationId);
+
   const timeZone = attendance.timeZone || organizationTimeZone;
 
-  // Use the supplied corrected check-in, or retain the existing one.
+  const employee = await EmployeeModel.findById(
+    attendance.employee,
+  ).select("designation");
+
+  const isIntern =
+    employee?.designation?.trim().toLowerCase() === "intern";
+
+  const checkoutPolicy = isIntern
+    ? schedule.checkOut.intern
+    : schedule.checkOut.normalEmployee;
+
   const correctedCheckIn = input.checkInAt
     ? new Date(input.checkInAt)
     : attendance.checkInAt;
 
-  // Use the supplied corrected checkout, or retain the existing one.
   const correctedCheckOut = input.checkOutAt
     ? new Date(input.checkOutAt)
     : attendance.checkOutAt;
@@ -1152,8 +1210,10 @@ export async function correctAttendance(
     );
   }
 
-  // Both timestamps must belong to this attendance record's local date.
-  const checkInLocal = getLocalDateTime(correctedCheckIn, timeZone);
+  const checkInLocal = getLocalDateTime(
+    correctedCheckIn,
+    timeZone,
+  );
 
   if (checkInLocal.date !== attendance.date) {
     throw new AppError(
@@ -1164,7 +1224,10 @@ export async function correctAttendance(
   }
 
   if (correctedCheckOut) {
-    const checkOutLocal = getLocalDateTime(correctedCheckOut, timeZone);
+    const checkOutLocal = getLocalDateTime(
+      correctedCheckOut,
+      timeZone,
+    );
 
     if (checkOutLocal.date !== attendance.date) {
       throw new AppError(
@@ -1185,17 +1248,17 @@ export async function correctAttendance(
     }
   }
 
-  // Recalculate attendance status using the configured company rules.
-  const checkInRules = schedule.checkIn;
+  // Recalculate check-in status.
+  let checkInStatus: "on_time" | "late_yellow" | "late_red" =
+    "on_time";
 
-  let checkInStatus: "on_time" | "late_yellow" | "late_red" = "on_time";
   let attendanceStatus: "present" | "late" = "present";
 
-  if (checkInLocal.time > checkInRules.onTimeUntil) {
+  if (checkInLocal.time > schedule.checkIn.onTimeUntil) {
     attendanceStatus = "late";
 
     checkInStatus =
-      checkInLocal.time <= checkInRules.yellowLateUntil
+      checkInLocal.time <= schedule.checkIn.yellowLateUntil
         ? "late_yellow"
         : "late_red";
   }
@@ -1205,15 +1268,37 @@ export async function correctAttendance(
   attendance.status = attendanceStatus;
 
   if (correctedCheckOut) {
-    const checkOutLocal = getLocalDateTime(correctedCheckOut, timeZone);
+    const checkOutLocal = getLocalDateTime(
+      correctedCheckOut,
+      timeZone,
+    );
+
+    let checkoutStatus: "early" | "normal" | "late";
+
+    if (
+      checkOutLocal.time < checkoutPolicy.earlyCheckoutBefore
+    ) {
+      checkoutStatus = "early";
+    } else if (
+      checkOutLocal.time <= checkoutPolicy.normalCheckoutUntil
+    ) {
+      checkoutStatus = "normal";
+    } else {
+      checkoutStatus = "late";
+    }
 
     attendance.checkOutAt = correctedCheckOut;
-    attendance.checkOutStatus =
-      checkOutLocal.time < schedule.checkOut.earlyCheckoutBefore
-        ? "early"
-        : "normal";
+    attendance.checkOutStatus = checkoutStatus;
 
-    // The checkout is now manager-corrected, not system-generated.
+    attendance.isHardWorking =
+      checkoutStatus === "late" &&
+      attendance.checkOutReasonType === "work_related";
+
+    if (checkoutStatus !== "late") {
+      attendance.checkOutReasonType = undefined;
+      attendance.isHardWorking = false;
+    }
+
     if (input.checkOutAt) {
       attendance.isAutoCheckout = false;
     }
@@ -1225,6 +1310,7 @@ export async function correctAttendance(
 
   return attendance.save();
 }
+
 
 
 
