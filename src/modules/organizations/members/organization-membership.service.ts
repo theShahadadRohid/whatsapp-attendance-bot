@@ -22,12 +22,14 @@ import type {
   ListOrganizationMembershipsInput,
 } from "./organization-membership.schema.js";
 
+type MembershipManagementPermission =
+  | "organization.members.view"
+  | "organization.members.manage";
+
 async function assertOrganizationPermission(
   organizationId: string,
   adminId: string,
-  requiredPermission:
-    | "organization.members.view"
-    | "organization.members.manage",
+  requiredPermission: MembershipManagementPermission,
 ) {
   const admin = await AdminModel.findById(adminId)
     .select("_id isActive")
@@ -121,12 +123,12 @@ async function assertMemberExists(
     return;
   }
 
-const employee = await EmployeeModel.findOne({
-  _id: memberId,
-  organizationId,
-})
-  .select("_id isActive")
-  .lean();
+  const employee = await EmployeeModel.findOne({
+    _id: memberId,
+    organizationId,
+  })
+    .select("_id isActive")
+    .lean();
 
   if (!employee || !employee.isActive) {
     throw new AppError(
@@ -203,10 +205,10 @@ export async function createOrganizationMembership(
   }
 
   await assertMemberExists(
-  input.organizationId,
-  input.memberType,
-  input.memberId,
-);
+    input.organizationId,
+    input.memberType,
+    input.memberId,
+  );
 
   try {
     const membershipData =
@@ -271,28 +273,56 @@ export async function listOrganizationMemberships(
     OrganizationMembershipModel.countDocuments(filter),
   ]);
 
-  const members = await Promise.all(
-    memberships.map(async (membership) => {
-      const member =
-        membership.memberType === "admin"
-          ? await AdminModel.findById(membership.memberId)
-              .select("fullName email role isActive")
-              .lean()
-          : await EmployeeModel.findOne({
-    _id: membership.memberId,
-    organizationId: input.organizationId,
-  })
-    .select(
-      "fullName employeeCode designation officialEmail phoneNumber isActive",
-    )
-    .lean();
+  const adminIds = memberships
+    .filter((membership) => membership.memberType === "admin")
+    .map((membership) => membership.memberId);
 
-      return {
-        ...membership,
-        member: member ?? null,
-      };
-    }),
+  const employeeIds = memberships
+    .filter((membership) => membership.memberType === "employee")
+    .map((membership) => membership.memberId);
+
+  // Fetch member records in batches instead of making one query per membership.
+  const [admins, employees] = await Promise.all([
+    AdminModel.find({
+      _id: { $in: adminIds },
+    })
+      .select("fullName email role isActive")
+      .lean(),
+
+    EmployeeModel.find({
+      _id: { $in: employeeIds },
+      organizationId: input.organizationId,
+    })
+      .select(
+        "fullName employeeCode designation officialEmail phoneNumber isActive",
+      )
+      .lean(),
+  ]);
+
+  const adminMap = new Map(
+    admins.map((admin) => [admin._id.toString(), admin] as const),
   );
+
+  const employeeMap = new Map(
+    employees.map((employee) => [
+      employee._id.toString(),
+      employee,
+    ] as const),
+  );
+
+  const members = memberships.map((membership) => {
+    const memberId = membership.memberId.toString();
+
+    const member =
+      membership.memberType === "admin"
+        ? (adminMap.get(memberId) ?? null)
+        : (employeeMap.get(memberId) ?? null);
+
+    return {
+      ...membership,
+      member,
+    };
+  });
 
   return {
     memberships: members,
@@ -395,7 +425,7 @@ export async function updateOrganizationMembership(
   const nextRole = input.role ?? target.role;
 
   if (
-    input.permissions !== undefined &&
+    input.permissions?.length &&
     (target.memberType !== "admin" || nextRole !== "moderator")
   ) {
     throw new AppError(
@@ -405,6 +435,7 @@ export async function updateOrganizationMembership(
     );
   }
 
+  // Admin memberships cannot retain moderator-specific permissions.
   if (
     target.memberType === "admin" &&
     nextRole !== "moderator"
@@ -416,7 +447,11 @@ export async function updateOrganizationMembership(
     target.role = input.role;
   }
 
-  if (input.permissions !== undefined) {
+  if (
+    input.permissions !== undefined &&
+    target.memberType === "admin" &&
+    nextRole === "moderator"
+  ) {
     target.permissions = input.permissions;
   }
 
