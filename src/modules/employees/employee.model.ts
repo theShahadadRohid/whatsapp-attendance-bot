@@ -23,6 +23,25 @@ const homeLocationSchema = new Schema(
   },
 );
 
+const profilePhotoSchema = new Schema(
+  {
+    url: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    publicId: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+  },
+  {
+    _id: false,
+    versionKey: false,
+  },
+);
+
 const employeeSchema = new Schema(
   {
     organizationId: {
@@ -44,6 +63,18 @@ const employeeSchema = new Schema(
       required: true,
       trim: true,
       maxlength: 100,
+    },
+
+    nickname: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+      default: undefined,
+    },
+
+    profilePhoto: {
+      type: profilePhotoSchema,
+      default: undefined,
     },
 
     designation: {
@@ -118,7 +149,6 @@ const employeeSchema = new Schema(
   },
 );
 
-// Employee codes are unique within an organization.
 employeeSchema.index(
   {
     organizationId: 1,
@@ -130,7 +160,6 @@ employeeSchema.index(
   },
 );
 
-// Organization-scoped employee listing.
 employeeSchema.index(
   {
     organizationId: 1,
