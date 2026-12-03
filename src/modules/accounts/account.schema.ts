@@ -1,4 +1,3 @@
-
 import { z } from "zod";
 
 export const updateAccountProfileSchema = z
@@ -6,8 +5,8 @@ export const updateAccountProfileSchema = z
     fullName: z
       .string()
       .trim()
-      .min(2, "Name must be at least 2 characters.")
-      .max(100, "Name cannot exceed 100 characters.")
+      .min(2, "Full name must contain at least 2 characters.")
+      .max(100, "Full name cannot exceed 100 characters.")
       .optional(),
 
     email: z
@@ -19,12 +18,9 @@ export const updateAccountProfileSchema = z
       .optional(),
   })
   .strict()
-  .refine(
-    (data) => data.fullName !== undefined || data.email !== undefined,
-    {
-      message: "Provide at least one field to update.",
-    },
-  );
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "At least one profile field must be provided.",
+  });
 
 export type UpdateAccountProfileInput = z.infer<
   typeof updateAccountProfileSchema
