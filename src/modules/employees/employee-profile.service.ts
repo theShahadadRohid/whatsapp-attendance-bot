@@ -73,7 +73,7 @@ export async function updateEmployeeProfile(
     }
 
     if (input.nickname !== undefined) {
-      employee.nickname = input.nickname ?? undefined;
+        employee.nickname = input.nickname;
     }
 
     if (input.officialEmail !== undefined) {
