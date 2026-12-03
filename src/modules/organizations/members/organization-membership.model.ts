@@ -123,6 +123,17 @@ organizationMembershipSchema.index(
   },
 );
 
+// Improve organization member listing and newest-first sorting.
+organizationMembershipSchema.index(
+  {
+    organizationId: 1,
+    createdAt: -1,
+  },
+  {
+    name: "organization_membership_org_created_at",
+  },
+);
+
 // Enforce valid role, status, and permission combinations.
 organizationMembershipSchema.pre("validate", function () {
   if (

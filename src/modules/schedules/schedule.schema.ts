@@ -1,12 +1,13 @@
+
 import { z } from "zod";
 
 const timeSchema = z
   .string()
-  .regex(/^([01]\\d|2[0-3]):([0-5]\\d)$/, "Time must use HH:mm format.");
+  .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Time must use HH:mm format.");
 
 const dateSchema = z
   .string()
-  .regex(/^\\d{4}-\\d{2}-\\d{2}$/, "Date must use YYYY-MM-DD format.")
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must use YYYY-MM-DD format.")
   .refine((value) => {
     const date = new Date(`${value}T00:00:00.000Z`);
 
