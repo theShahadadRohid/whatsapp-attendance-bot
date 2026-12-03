@@ -1,7 +1,6 @@
 import { Router } from "express";
 
 import { authRouter } from "./modules/auth/auth.routes.js";
-import { accountRouter } from "./modules/account/account.routes.js";
 
 import { employeeRouter } from "./modules/employees/employee.routes.js";
 import { scheduleRouter } from "./modules/schedules/schedule.routes.js";
@@ -15,6 +14,7 @@ import platformDashboardRouter from "./modules/platform/dashboard/platform-dashb
 
 import { organizationMembershipRouter } from "./modules/organizations/members/organization-membership.routes.js";
 import { organizationSettingsRouter } from "./modules/organizations/settings/organization-settings.routes.js";
+import { accountRouter } from "./modules/accounts/account.routes.js";
 
 export const apiRouter = Router();
 

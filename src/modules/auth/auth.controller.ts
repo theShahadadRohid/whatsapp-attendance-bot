@@ -1,4 +1,3 @@
-
 import type { RequestHandler } from "express";
 
 import {
@@ -9,7 +8,7 @@ import {
   logoutAdmin,
   logoutEmployee,
   changeAdminPassword,
-  getEmployeeAttendanceLocation
+  getEmployeeAttendanceLocation,
 } from "./auth.service.js";
 
 import type { AuthenticatedRequest } from "./auth.types.js";
@@ -19,6 +18,7 @@ import { ERROR_CODES } from "../../common/errors/error-codes.js";
 import { HTTP_STATUS } from "../../common/errors/error-status.js";
 
 import { getEmployeeByEmployeeId } from "../employees/employee.service.js";
+import { getMyAccountProfile } from "../accounts/account.service.js";
 
 export const login: RequestHandler = async (req, res, next) => {
   try {
@@ -63,7 +63,10 @@ export const getCurrentAdmin: RequestHandler = async (
       );
     }
 
-    const organizations = await getAdminOrganizations(user.adminId);
+    const [admin, organizations] = await Promise.all([
+      getMyAccountProfile(user.adminId),
+      getAdminOrganizations(user.adminId),
+    ]);
 
     const activeOrganizationId =
       organizations.length === 1
@@ -73,8 +76,7 @@ export const getCurrentAdmin: RequestHandler = async (
     res.status(HTTP_STATUS.OK).json({
       success: true,
       data: {
-        id: user.adminId,
-        role: user.role,
+        ...admin,
         organizations,
         activeOrganizationId,
       },
@@ -168,7 +170,7 @@ export const getCurrentEmployee: RequestHandler = async (
     }
 
     const attendanceLocation =
-  await getEmployeeAttendanceLocation(employee);
+      await getEmployeeAttendanceLocation(employee);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
