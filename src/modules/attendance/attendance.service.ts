@@ -634,6 +634,7 @@ function escapeRegex(value: string): string {
  * Returns the daily attendance summary and employees
  * who do not have an attendance record for that date.
  */
+
 export async function getAttendanceDashboard(
   organizationId: string,
   date?: string,
@@ -646,7 +647,9 @@ export async function getAttendanceDashboard(
 
   const [employees, records, rankedRecords] = await Promise.all([
     EmployeeModel.find({ organizationId, isActive: true })
-      .select("_id employeeCode fullName phoneNumber employmentType department")
+      .select(
+        "_id employeeCode fullName nickname profilePhoto phoneNumber employmentType department",
+      )
       .sort({ fullName: 1 }),
 
     Attendance.find({ organizationId, date: targetDate }).select(
@@ -664,11 +667,13 @@ export async function getAttendanceDashboard(
           _id: Types.ObjectId;
           employeeCode: string;
           fullName: string;
+          nickname?: string | null;
+          profilePhoto?: { url: string } | null;
           phoneNumber: string;
         } | null;
       }>(
         "employee",
-        "_id employeeCode fullName phoneNumber",
+        "_id employeeCode fullName nickname profilePhoto phoneNumber",
       )
       .lean(),
   ]);
@@ -711,6 +716,10 @@ export async function getAttendanceDashboard(
             _id: record.employee!._id.toString(),
             employeeCode: record.employee!.employeeCode,
             fullName: record.employee!.fullName,
+            nickname: record.employee!.nickname ?? null,
+            profilePhoto: record.employee!.profilePhoto
+              ? { url: record.employee!.profilePhoto.url }
+              : null,
             phoneNumber: record.employee!.phoneNumber,
           },
           durationMinutes: Math.max(
@@ -743,9 +752,11 @@ export async function getAttendanceDashboard(
   };
 }
 
+
 /**
  * Returns paginated attendance records with optional filters.
  */
+
 
 export async function listAttendanceRecords(
   organizationId: string,
@@ -816,6 +827,7 @@ export async function listAttendanceRecords(
       $or: [
         { employeeCode: searchRegex },
         { fullName: searchRegex },
+        { nickname: searchRegex },
         { phoneNumber: searchRegex },
       ],
     }).distinct("_id");
@@ -836,11 +848,10 @@ export async function listAttendanceRecords(
     filter.employee = { $in: matchingEmployees };
   }
 
-  const allRecords = await Attendance.find(filter)
-    .populate(
-      "employee",
-      "employeeCode fullName phoneNumber employmentType department",
-    );
+  const allRecords = await Attendance.find(filter).populate(
+    "employee",
+    "employeeCode fullName nickname profilePhoto phoneNumber employmentType department",
+  );
 
   allRecords.sort((first, second) => {
     const firstCheckIn = first.checkInAt
@@ -878,6 +889,7 @@ export async function listAttendanceRecords(
 }
 
 
+
 interface EmployeeAttendanceHistoryOptions {
   from?: string;
   to?: string;
@@ -889,6 +901,7 @@ interface EmployeeAttendanceHistoryOptions {
  * Returns paginated attendance history for one employee.
  * Inactive employees' historical records are also supported.
  */
+
 export async function getEmployeeAttendanceHistory(
   organizationId: string,
   employeeId: string,
@@ -906,7 +919,7 @@ export async function getEmployeeAttendanceHistory(
     _id: employeeId,
     organizationId,
   }).select(
-    "_id employeeCode fullName phoneNumber employmentType department isActive",
+    "_id employeeCode fullName nickname profilePhoto phoneNumber employmentType department isActive",
   );
 
   if (!employee) {
@@ -995,6 +1008,7 @@ export async function getEmployeeAttendanceHistory(
 }
 
 
+
 export async function getMyEmployeeAttendanceHistory(
   employeeId: string,
   options: EmployeeAttendanceHistoryOptions = {},
@@ -1016,6 +1030,7 @@ interface AttendanceReviewOptions {
 /**
  * Returns paginated attendance records requiring manager review.
  */
+
 export async function getAttendanceReviewQueue(
   organizationId: string,
   options: AttendanceReviewOptions = {},
@@ -1058,7 +1073,7 @@ export async function getAttendanceReviewQueue(
     Attendance.find(filter)
       .populate(
         "employee",
-        "employeeCode fullName phoneNumber employmentType department",
+        "employeeCode fullName nickname profilePhoto phoneNumber employmentType department",
       )
       .sort({ date: -1, createdAt: -1 })
       .skip((page - 1) * limit)
@@ -1080,6 +1095,7 @@ export async function getAttendanceReviewQueue(
     },
   };
 }
+
 
 
 
