@@ -85,6 +85,24 @@ export const updateEmployeeSchema = z
     message: "Provide at least one field to update.",
   });
 
+export const employeeProfileUpdateSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(100).optional(),
+
+    nickname: z
+      .string()
+      .trim()
+      .min(1)
+      .max(40)
+      .nullable()
+      .optional(),
+
+    officialEmail: officialEmailSchema.optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "Provide at least one profile field to update.",
+  });
+
 export const employeeIdSchema = z.string().regex(/^[a-f\d]{24}$/i, {
   message: "Invalid employee ID.",
 });
@@ -98,4 +116,8 @@ export const createEmployeeAccountSchema = z.object({
 
 export type CreateEmployeeAccountInput = z.infer<
   typeof createEmployeeAccountSchema
+>;
+
+export type EmployeeProfileUpdateInput = z.infer<
+  typeof employeeProfileUpdateSchema
 >;
