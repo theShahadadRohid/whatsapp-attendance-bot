@@ -78,6 +78,17 @@ export const updateOrganizationMembershipSchema = z
     {
       message: "At least one field must be provided.",
     },
+  )
+  .refine(
+    (value) =>
+      value.role === undefined ||
+      value.role === "moderator" ||
+      !value.permissions ||
+      value.permissions.length === 0,
+    {
+      message: "Custom permissions can only be assigned to moderators.",
+      path: ["permissions"],
+    },
   );
 
 export const listOrganizationMembershipsSchema = z
