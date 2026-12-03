@@ -1,7 +1,8 @@
-
 import { Router } from "express";
 
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { accountRouter } from "./modules/account/account.routes.js";
+
 import { employeeRouter } from "./modules/employees/employee.routes.js";
 import { scheduleRouter } from "./modules/schedules/schedule.routes.js";
 import { attendanceRouter } from "./modules/attendance/attendance.routes.js";
@@ -22,6 +23,9 @@ apiRouter.use("/platform/auth", platformAuthRouter);
 apiRouter.use("/platform/users", platformUsersRouter);
 apiRouter.use("/platform/organizations", platformOrganizationsRouter);
 apiRouter.use("/platform/dashboard", platformDashboardRouter);
+
+// Account routes.
+apiRouter.use("/account", accountRouter);
 
 // Organization-scoped employee management.
 apiRouter.use(
