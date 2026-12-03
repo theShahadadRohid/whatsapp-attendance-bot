@@ -174,26 +174,32 @@ export const getCurrentEmployee: RequestHandler = async (
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
-      data: {
-        id: employee._id.toString(),
-        employeeCode: employee.employeeCode,
-        fullName: employee.fullName,
-        designation: employee.designation,
-        officialEmail: employee.officialEmail,
-        phoneNumber: employee.phoneNumber,
-        attendanceLocation,
-        employmentType: employee.employmentType,
-        ...(employee.employmentType === "remote" && employee.homeLocation
-          ? {
-              homeLocation: {
-                latitude: employee.homeLocation.latitude,
-                longitude: employee.homeLocation.longitude,
-              },
-            }
-          : {}),
-        department: employee.department,
-        mustChangePassword: employee.mustChangePassword,
-      },
+data: {
+  id: employee._id.toString(),
+  employeeCode: employee.employeeCode,
+  fullName: employee.fullName,
+  nickname: employee.nickname ?? null,
+  officialEmail: employee.officialEmail,
+  profilePhoto: employee.profilePhoto
+    ? {
+        url: employee.profilePhoto.url,
+      }
+    : null,
+  designation: employee.designation,
+  phoneNumber: employee.phoneNumber,
+  attendanceLocation,
+  employmentType: employee.employmentType,
+  ...(employee.employmentType === "remote" && employee.homeLocation
+    ? {
+        homeLocation: {
+          latitude: employee.homeLocation.latitude,
+          longitude: employee.homeLocation.longitude,
+        },
+      }
+    : {}),
+  department: employee.department,
+  mustChangePassword: employee.mustChangePassword,
+},
     });
   } catch (error) {
     next(error);

@@ -1,4 +1,3 @@
-
 import "dotenv/config";
 import { z } from "zod";
 
@@ -63,6 +62,11 @@ const envSchema = z
       .transform((value) => value === "true"),
 
     MONGODB_URI: optionalString,
+
+    // Cloudinary
+    CLOUDINARY_CLOUD_NAME: optionalString,
+    CLOUDINARY_API_KEY: optionalString,
+    CLOUDINARY_API_SECRET: optionalString,
   })
   .superRefine((data, context) => {
     if (
@@ -73,6 +77,25 @@ const envSchema = z
         code: "custom",
         message: "CRON_SECRET is required in production.",
         path: ["CRON_SECRET"],
+      });
+    }
+
+    const cloudinaryValues = [
+      data.CLOUDINARY_CLOUD_NAME,
+      data.CLOUDINARY_API_KEY,
+      data.CLOUDINARY_API_SECRET,
+    ];
+
+    const configuredCount = cloudinaryValues.filter(
+      (value) => value !== undefined,
+    ).length;
+
+    if (configuredCount !== 0 && configuredCount !== 3) {
+      context.addIssue({
+        code: "custom",
+        message:
+          "CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET must all be configured together.",
+        path: ["CLOUDINARY_CLOUD_NAME"],
       });
     }
   });
