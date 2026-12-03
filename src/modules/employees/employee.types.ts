@@ -1,3 +1,4 @@
+
 export const EMPLOYMENT_TYPES = ["office", "remote"] as const;
 
 export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
@@ -27,4 +28,10 @@ export interface UpdateEmployeeInput {
   employmentType?: EmploymentType;
   homeLocation?: HomeLocation;
   department?: string | null;
+}
+
+export interface EmployeeProfileUpdateInput {
+  fullName?: string;
+  nickname?: string | null;
+  officialEmail?: string;
 }
