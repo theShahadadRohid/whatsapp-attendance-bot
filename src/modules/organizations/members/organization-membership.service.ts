@@ -31,11 +31,15 @@ async function assertOrganizationPermission(
   adminId: string,
   requiredPermission: MembershipManagementPermission,
 ) {
-  const admin = await AdminModel.findById(adminId)
-    .select("_id isActive")
+  const admin = await AdminModel.findOne({
+    _id: adminId,
+    role: "manager",
+    isActive: true,
+  })
+    .select("_id role isActive")
     .lean();
 
-  if (!admin || !admin.isActive) {
+  if (!admin) {
     throw new AppError(
       ERROR_MESSAGES.UNAUTHENTICATED,
       HTTP_STATUS.UNAUTHORIZED,
@@ -108,11 +112,15 @@ async function assertMemberExists(
   }
 
   if (memberType === "admin") {
-    const admin = await AdminModel.findById(memberId)
-      .select("_id isActive")
+    const admin = await AdminModel.findOne({
+      _id: memberId,
+      role: "manager",
+      isActive: true,
+    })
+      .select("_id role isActive")
       .lean();
 
-    if (!admin || !admin.isActive) {
+    if (!admin) {
       throw new AppError(
         "Active admin account not found.",
         HTTP_STATUS.NOT_FOUND,
@@ -281,10 +289,11 @@ export async function listOrganizationMemberships(
     .filter((membership) => membership.memberType === "employee")
     .map((membership) => membership.memberId);
 
-  // Fetch member records in batches instead of making one query per membership.
+  // Fetch only regular platform admin accounts.
   const [admins, employees] = await Promise.all([
     AdminModel.find({
       _id: { $in: adminIds },
+      role: "manager",
     })
       .select("fullName email role isActive")
       .lean(),
