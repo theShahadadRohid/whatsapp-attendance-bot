@@ -1,6 +1,7 @@
 # Collection Catalogue
 
-**Status:** Draft — Initial Inventory
+**Status:** Draft — Initial Inventory  
+**Version:** 1.1
 
 ## 1. Purpose
 
@@ -18,7 +19,7 @@ This is an initial inventory, not a finalized database schema.
 
 The final collection list will be produced after domain modeling, relationship design, and ERD preparation.
 
-## 2. Collection ownership categories
+## 2. Collection Ownership Categories
 
 Every collection must belong to one of these ownership categories.
 
@@ -32,13 +33,13 @@ Shared infrastructure does not mean that organization-owned data is accessible a
 
 The tenant-owned column in the inventory identifies whether records require organization-level isolation. It does not replace the ownership category.
 
-## 3. Identity and access collections
+## 3. Identity and Access Collections
 
 These collections support authentication, account identity, sessions, and authorization.
 
 | Collection | Logical owner | Tenant-owned? | Purpose | Status |
 |---|---|---|---|---|
-| User accounts | Identity Services | Context-dependent | Authentication identities for platform and organization accounts | Proposed |
+| User accounts | Identity Services | Context-dependent | Authentication identities for Platform Accounts and Organization Accounts | Proposed |
 | Sessions | Identity Services | Context-dependent | Active and revocable authentication sessions | Proposed |
 | Platform roles | Platform | No | Platform-level role definitions | Proposed |
 | Platform permissions | Platform | No | Platform-level permission definitions | Proposed |
@@ -46,44 +47,51 @@ These collections support authentication, account identity, sessions, and author
 | Organization permissions | Shared Access Control | No | Permission definitions available to organization authorization contexts | Proposed |
 | Role assignments | Access Control | Context-dependent | Assign roles to authorized accounts within their respective contexts | Proposed |
 
-### Identity design constraints
+### 3.1 Identity Design Constraints
 
-- Platform and organization accounts must have separate authentication and authorization contexts.
-- Each organization account belongs to exactly one organization.
-- An organization account must not switch between organizations.
-- An employee account must be associated with its own employee profile.
-- An administrative organization account may exist without an employee profile.
-- A person working for multiple organizations must use separate organization accounts and employee profiles.
-- An employee profile must never be shared across organizations.
+- There are two conceptual account types: Platform Account and Organization Account.
+- An Employee Account is an Organization Account associated with an Employee Profile. It is not a separate account type.
+- Platform and Organization Accounts must have separate authentication and authorization contexts.
+- Each Organization Account belongs to exactly one organization.
+- An Organization Account must not switch between organizations.
+- An employee account must be associated with exactly one Employee Profile.
+- An administrative Organization Account may exist without an Employee Profile.
+- A person working for multiple organizations must use separate Organization Accounts and Employee Profiles.
+- An Employee Profile must never be shared across organizations.
+- An Organization Account and its associated Employee Profile must belong to the same organization.
 
-### Organization membership decision
+### 3.2 Organization Membership Decision
 
 A separate `Organization memberships` collection is not currently required by the approved identity model.
 
-Each organization account has a direct relationship with exactly one organization.
+Each Organization Account has a logical relationship with exactly one organization.
 
 Whether a separate collection is needed for another purpose, such as role assignments or account history, will be evaluated during detailed modeling.
 
-### Platform membership decision
+The physical representation of the Organization Account-to-Organization relationship remains open.
 
-Platform access must remain separate from organization access.
+### 3.3 Platform Membership Decision
 
-The final design will determine whether platform access is represented directly on platform accounts or through a separate access relationship.
+Platform access must remain separate from Organization access.
 
-A platform membership collection is not currently a required collection.
+The final design will determine whether platform roles and access information are represented directly on Platform Accounts or through separate authorization structures.
 
-### Account storage decision
+A Platform Membership collection is not currently a required collection.
+
+### 3.4 Account Storage Decision
 
 The logical account model is defined, but the physical database structure remains open.
 
 The final design may use:
 
-- One shared account collection with strictly separated account types and authorization contexts.
-- Separate platform and organization account collections.
+- One shared account collection with strictly separated account types and authentication contexts.
+- Separate Platform Account and Organization Account collections.
 
 Either approach must preserve the approved identity and authentication boundaries.
 
-## 4. Platform collections
+The logical distinction between Platform Accounts and Organization Accounts must remain clear regardless of the physical storage approach.
+
+## 4. Platform Collections
 
 These collections support SaaS platform administration and organization lifecycle management.
 
@@ -97,55 +105,91 @@ These collections support SaaS platform administration and organization lifecycl
 
 Subscription and billing collections will be modeled according to the final SaaS business requirements.
 
-## 5. Organization and employee collections
+## 5. Organization and Employee Collections
 
 These collections represent organization structure, employee identities, and employment information.
 
 | Collection | Logical owner | Tenant-owned? | Purpose | Status |
 |---|---|---|---|---|
-| Employees | Organization / Employee domain | Yes | Employment profiles | Proposed |
+| Employees | Organization — Employee domain | Yes | Employee profiles and employment identities | Proposed |
 | Departments | Organization | Yes | Organization departments | Proposed |
 | Designations | Organization | Yes | Job titles and positions | Proposed |
 | Work locations | Organization | Yes | Office and work location definitions | Proposed |
-| Employee documents | Organization / Employee domain | Yes | Employee-related documents | Proposed |
-| Employee history | Organization / Employee domain | Yes | Important employment changes and history | Proposed |
+| Employee documents | Organization — Employee domain | Yes | Employee-related documents | Proposed |
+| Employee history | Organization — Employee domain | Yes | Important employment changes and history | Proposed |
 
-An employee profile belongs to exactly one organization.
+### 5.1 Employee Collection Ownership
 
-The employee collection must remain separate from authentication accounts.
+The Organization domain owns employee profiles and their employment lifecycle.
 
-An employee account must be associated with its corresponding employee profile. An administrative-only organization account may exist without an employee profile.
+This includes responsibility for:
 
-## 6. Attendance collections
+- Employee profile creation and management.
+- Employee information and employment details.
+- Employee-to-organization relationships.
+- Employee lifecycle and status changes.
+- Employment history and related records.
+
+The Employee module provides the employee-facing experience, such as:
+
+- Viewing personal and employment information.
+- Updating permitted profile information.
+- Accessing attendance and leave information.
+- Viewing payroll information and payslips.
+- Accessing employee documents.
+
+The Employee module consumes organization-owned employee data. It does not create a separate employee identity or independently own the Employee Profile records.
+
+### 5.2 Employee Identity Constraints
+
+- Every Employee Profile belongs to exactly one organization.
+- The Employees collection must remain logically separate from authentication accounts.
+- Every Employee Profile must be associated with exactly one Organization Account.
+- The associated Organization Account must belong to the same organization as the Employee Profile.
+- An employee account must have exactly one Employee Profile.
+- An administrative-only Organization Account may exist without an Employee Profile.
+- An Employee Profile must not be shared across organizations.
+
+The final physical relationship between account records and employee records will be defined in the Identity ERD and detailed database design.
+
+## 6. Attendance Collections
 
 These collections support attendance operations and attendance policy management.
 
 | Collection | Logical owner | Tenant-owned? | Purpose | Status |
 |---|---|---|---|---|
-| Attendance records | Organization / Attendance domain | Yes | Employee attendance history | Existing domain; redesign pending |
-| Attendance policies | Organization / Attendance domain | Yes | Attendance rules and configurations | Proposed |
-| Attendance adjustments | Organization / Attendance domain | Yes | Corrections to attendance records | Proposed |
-| Attendance review records | Organization / Attendance domain | Yes | Review and approval history | Proposed |
+| Attendance records | Organization — Attendance domain | Yes | Employee attendance history | Existing domain; redesign pending |
+| Attendance policies | Organization — Attendance domain | Yes | Attendance rules and configurations | Proposed |
+| Attendance adjustments | Organization — Attendance domain | Yes | Corrections to attendance records | Proposed |
+| Attendance review records | Organization — Attendance domain | Yes | Review and approval history | Proposed |
+
+The Organization domain owns attendance business rules and attendance records.
+
+The Employee module provides employee-facing attendance operations, such as check-in, check-out, and attendance history.
 
 The final design must determine whether adjustments and review history require separate collections or can be represented within related records.
 
 Attendance records must preserve historical information even when an employee becomes inactive.
 
-## 7. Leave management collections
+## 7. Leave Management Collections
 
 These collections support employee leave applications and organization leave administration.
 
 | Collection | Logical owner | Tenant-owned? | Purpose | Status |
 |---|---|---|---|---|
-| Leave requests | Organization / Leave domain | Yes | Employee leave applications | Proposed |
-| Leave types | Organization / Leave domain | Yes | Available leave categories | Proposed |
-| Leave policies | Organization / Leave domain | Yes | Leave eligibility and rules | Proposed |
-| Leave balances | Organization / Leave domain | Yes | Employee leave balance information | Proposed |
-| Leave history | Organization / Leave domain | Yes | Leave-related historical information | Proposed |
+| Leave requests | Organization — Leave domain | Yes | Employee leave applications | Proposed |
+| Leave types | Organization — Leave domain | Yes | Available leave categories | Proposed |
+| Leave policies | Organization — Leave domain | Yes | Leave eligibility and rules | Proposed |
+| Leave balances | Organization — Leave domain | Yes | Employee leave balance information | Proposed |
+| Leave history | Organization — Leave domain | Yes | Leave-related historical information | Proposed |
+
+The Organization domain owns leave policies, approval rules, balances, and leave records.
+
+The Employee module provides the employee-facing leave application and leave information experience.
 
 The final model must determine how leave balances are calculated, updated, and preserved historically.
 
-## 8. Schedule and holiday collections
+## 8. Schedule and Holiday Collections
 
 These collections support working schedules and organizational calendars.
 
@@ -156,25 +200,33 @@ These collections support working schedules and organizational calendars.
 | Holidays | Organization | Yes | Organization holidays | Proposed |
 | Weekly working days | Organization | Yes | Organization working-day configuration | Proposed |
 
+The Organization domain owns schedules, assignments, holidays, and working-day rules.
+
+The Employee module provides employees with access to their assigned schedules and relevant holiday information.
+
 The final model must define whether working-day configuration belongs directly to organization settings or a separate collection.
 
-## 9. Payroll collections
+## 9. Payroll Collections
 
 These collections support payroll configuration, processing, and employee payslips.
 
 | Collection | Logical owner | Tenant-owned? | Purpose | Status |
 |---|---|---|---|---|
-| Payroll records | Organization / Payroll domain | Yes | Employee payroll history | Proposed |
-| Payroll settings | Organization / Payroll domain | Yes | Organization payroll configuration | Proposed |
-| Salary structures | Organization / Payroll domain | Yes | Salary components and structures | Proposed |
-| Payroll adjustments | Organization / Payroll domain | Yes | Additional or deducted payroll amounts | Proposed |
-| Payslips | Organization / Payroll domain | Yes | Employee payroll statements | Proposed |
+| Payroll records | Organization — Payroll domain | Yes | Employee payroll history | Proposed |
+| Payroll settings | Organization — Payroll domain | Yes | Organization payroll configuration | Proposed |
+| Salary structures | Organization — Payroll domain | Yes | Salary components and structures | Proposed |
+| Payroll adjustments | Organization — Payroll domain | Yes | Additional or deducted payroll amounts | Proposed |
+| Payslips | Organization — Payroll domain | Yes | Employee payroll statements | Proposed |
+
+The Organization domain owns payroll configuration, processing, records, and payslip generation.
+
+The Employee module provides employees with access to their permitted payroll information and payslips.
 
 The final design must determine whether payroll records and payslips are separate collections or whether payslips are generated from payroll records.
 
 Payroll information must remain private and tenant-isolated.
 
-## 10. Shared services collections
+## 10. Shared Services Collections
 
 These collections support common application services.
 
@@ -186,13 +238,15 @@ These collections support common application services.
 | Invitations | Identity Services | Context-dependent | Account activation and invitation workflows | Proposed |
 | Password reset records | Identity Services | Context-dependent | Password recovery tokens and workflows | Proposed |
 
-Context-dependent collections must preserve the correct platform or organization ownership and authorization context.
+Context-dependent collections must preserve the correct Platform or Organization ownership and authorization context.
 
 Shared services must not create a shared access path to private organization records.
 
 For example, a shared notification service may process notifications for multiple organizations, but each organization must only access its own notifications.
 
-## 11. Global reference collections
+Similarly, a shared file service may manage uploaded files technically, but access must be validated against the owning context and resource.
+
+## 11. Global Reference Collections
 
 These collections may provide common reference information across organizations.
 
@@ -206,7 +260,7 @@ The final design must determine which reference data is stored in the database a
 
 Organization-specific customization must be considered separately.
 
-## 12. Collection ownership rules
+## 12. Collection Ownership Rules
 
 Every collection must have a clearly documented owner.
 
@@ -221,9 +275,11 @@ The logical owner is responsible for:
 
 A shared service may provide technical functionality to a module without becoming the owner of that module's business data.
 
-For example, the shared file service may manage uploaded files technically, while the Employee domain remains responsible for the business rules governing employee documents.
+For example, the shared file service may manage uploaded files technically, while the Organization domain remains responsible for the business rules governing employee documents.
 
-## 13. Tenant ownership rules
+The Employee module may consume employee information and provide self-service operations without becoming the owner of Employee Profile records.
+
+## 13. Tenant Ownership Rules
 
 Every collection must be classified as:
 
@@ -241,9 +297,11 @@ For organization-owned collections:
 
 For shared collections, the design must document why data is shared and whether it is read-only or customizable.
 
-Context-dependent collections must define how platform and organization records are distinguished and protected.
+Context-dependent collections must define how Platform and Organization records are distinguished and protected.
 
-## 14. Existing database and migration considerations
+The tenant-owned classification must be reflected in the final collection design, relationships, indexes, and access-control rules.
+
+## 14. Existing Database and Migration Considerations
 
 Some domains may already exist in the current application.
 
@@ -263,29 +321,29 @@ Existing attendance information is particularly important because historical rec
 
 Migration must preserve valid historical information and establish reliable organization ownership.
 
-## 15. Open design decisions
+## 15. Open Design Decisions
 
 The following decisions remain open:
 
 1. Final collection list.
 2. Final physical collection names.
-3. Whether platform and organization accounts share a physical collection.
+3. Whether Platform and Organization Accounts share a physical collection.
 4. Whether sessions use one collection or separate context-specific collections.
 5. Whether role assignments require a separate collection.
-6. Whether organization roles are customizable.
-7. Whether organization permissions are stored as shared definitions or require additional organization-specific records.
+6. Whether Organization roles are customizable.
+7. Whether Organization permissions are stored as shared definitions or require additional organization-specific records.
 8. Whether organization settings need a dedicated collection.
-9. Whether employee history requires a separate collection.
+9. Whether Employee history requires a separate collection.
 10. Whether attendance adjustments and review records are separate collections.
 11. How leave balances and history are maintained.
 12. Whether schedules and working-day settings require separate collections.
 13. Whether payroll records and payslips are separate.
 14. How file metadata and file ownership are represented.
-15. How audit records are separated between platform and organization contexts.
+15. How audit records are separated between Platform and Organization contexts.
 16. Which global reference collections are necessary.
 17. Which existing collections can be reused, redesigned, merged, or replaced.
 
-## 16. Approval criteria
+## 16. Approval Criteria
 
 This catalogue can be approved when:
 
@@ -293,7 +351,9 @@ This catalogue can be approved when:
 - Every proposed collection has a logical owner.
 - Ownership categories are defined.
 - Tenant-owned collections are identified.
-- Identity and organization relationships follow the approved identity model.
+- Identity and organization relationships follow the approved Identity Model.
+- Employee Profile ownership is clearly assigned to the Organization domain.
+- The Employee module's role as a consuming employee-facing experience is clear.
 - Existing collections have been considered for migration.
 - Required relationships and constraints are documented separately.
 - The initial collection inventory is ready for detailed ERD and database design.

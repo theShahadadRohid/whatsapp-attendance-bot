@@ -1,6 +1,7 @@
 # Database Relationships and Constraints
 
-**Status:** Draft
+**Status:** Draft — relationship inventory and constraints require domain modeling  
+**Version:** 1.1
 
 ## 1. Purpose
 
@@ -20,12 +21,13 @@ It provides a central place to record:
 
 This document must remain consistent with:
 
+- `identity-model.md`
 - `collection-catalogue.md`
 - `entity-relationship-principles.md`
 - `database-design-standards.md`
 - The approved Entity Relationship Diagrams (ERDs).
 
-**Important:** A relationship listed as Proposed is not an approved database design decision. Final cardinalities and constraints must be confirmed during domain modeling.
+**Important:** A relationship listed as Proposed is not an approved database design decision. Final cardinalities and constraints must be confirmed during domain modeling. Identity relationship requirements explicitly confirmed by the architecture must be preserved.
 
 ---
 
@@ -33,7 +35,7 @@ This document must remain consistent with:
 
 All database relationships must follow these principles.
 
-### 2.1 Explicit relationships
+### 2.1 Explicit Relationships
 
 Relationships must be represented clearly through stable identifiers or another documented database relationship mechanism.
 
@@ -53,7 +55,13 @@ Every relationship must identify which module owns the source and target entitie
 
 A module may reference another module's entity, but it must not independently control that entity's lifecycle or business rules.
 
-### 2.3 Organization isolation
+For example:
+
+- The Organization domain owns Employee Profiles.
+- The Employee module provides the employee-facing experience and consumes Employee Profile data.
+- The Attendance domain owns attendance records and attendance business rules.
+
+### 2.3 Organization Isolation
 
 Every relationship involving organization-owned records must respect organization boundaries.
 
@@ -63,10 +71,11 @@ For example:
 - An attendance record must belong to the same organization as its employee.
 - A leave request must reference an employee from the same organization.
 - A payroll record must not reference an employee from another organization.
+- An Organization Account must only be associated with an Employee Profile belonging to the same organization.
 
 The backend must validate these relationships. Matching IDs supplied by the frontend are not proof of authorization or ownership.
 
-### 2.4 Referential integrity
+### 2.4 Referential Integrity
 
 A record must not reference a non-existent or invalid related record.
 
@@ -78,7 +87,7 @@ Before creating or updating a relationship, the backend must validate:
 - The relationship is permitted by the business rules.
 - The referenced record has an appropriate lifecycle status.
 
-### 2.5 Historical preservation
+### 2.5 Historical Preservation
 
 Deleting or changing a related record must not accidentally destroy important historical information.
 
@@ -114,46 +123,66 @@ Each relationship must have a unique reference ID.
 | Historical behavior | Whether previous relationship information must be preserved |
 | Status | Proposed, Approved, Rejected, or Deferred |
 
-### 3.1 Proposed relationship inventory
+### 3.1 Confirmed Identity Relationships
 
-The following inventory identifies relationships that need to be evaluated during domain modeling.
+The following identity relationships are established by the approved conceptual identity decisions.
 
-These are not final database relationships. Cardinality, required status, and implementation details remain open unless explicitly confirmed by an existing architecture decision.
+| ID | Source entity | Target entity | Cardinality / requirement | Scope | Status |
+|---|---|---|---|---|---|
+| REL-001 | Organization Account | Organization | Each Organization Account belongs to exactly one organization; an organization may have multiple accounts | Organization | Confirmed requirement |
+| REL-002 | Organization Account | Employee Profile | An Organization Account may have zero or one Employee Profile; an employee account must have exactly one | Organization | Confirmed requirement |
+| REL-003 | Session | Authenticated Account | Each session belongs to exactly one authenticated account | Context-dependent | Confirmed requirement |
+
+**Important identity constraints:**
+
+- Every Employee Profile belongs to exactly one organization.
+- Every Employee Profile is associated with exactly one Organization Account.
+- The Organization Account and Employee Profile must belong to the same organization.
+- An Organization Account must not be associated with more than one Employee Profile.
+- An Employee Profile must not be associated with more than one Organization Account.
+- Platform Accounts and Organization Accounts are separate authentication identities.
+
+Platform access is a separate authentication and authorization context. It is not represented here as a relationship to a separate `Platform Access` entity or collection.
+
+### 3.2 Proposed Domain Relationship Inventory
+
+The following inventory identifies additional relationships that need to be evaluated during domain modeling.
+
+These relationships remain Proposed. Their cardinality, required status, and implementation details must be confirmed before approval.
 
 | ID | Source entity | Target entity | Scope | Status |
 |---|---|---|---|---|
-| REL-001 | User Account | Organization | Organization | Proposed |
-| REL-002 | User Account | Employee | Organization | Proposed |
-| REL-003 | Session | User Account | Context-dependent | Proposed |
-| REL-004 | Role Assignment | User Account | Context-dependent | Proposed |
+| REL-004 | Role Assignment | Authenticated Account | Context-dependent | Proposed |
 | REL-005 | Role Assignment | Role | Context-dependent | Proposed |
 | REL-006 | Organization | Subscription Plan | Platform | Proposed |
 | REL-007 | Organization Subscription | Organization | Platform | Proposed |
 | REL-008 | Organization Subscription | Subscription Plan | Platform | Proposed |
-| REL-009 | Employee | Department | Organization | Proposed |
-| REL-010 | Employee | Designation | Organization | Proposed |
-| REL-011 | Employee | Work Location | Organization | Proposed |
-| REL-012 | Employee Document | Employee | Organization | Proposed |
-| REL-013 | Employee History | Employee | Organization | Proposed |
-| REL-014 | Attendance Record | Employee | Organization | Proposed |
+| REL-009 | Employee Profile | Department | Organization | Proposed |
+| REL-010 | Employee Profile | Designation | Organization | Proposed |
+| REL-011 | Employee Profile | Work Location | Organization | Proposed |
+| REL-012 | Employee Document | Employee Profile | Organization | Proposed |
+| REL-013 | Employee History | Employee Profile | Organization | Proposed |
+| REL-014 | Attendance Record | Employee Profile | Organization | Proposed |
 | REL-015 | Attendance Record | Attendance Policy | Organization | Proposed |
 | REL-016 | Attendance Adjustment | Attendance Record | Organization | Proposed |
 | REL-017 | Attendance Review Record | Attendance Record | Organization | Proposed |
-| REL-018 | Leave Request | Employee | Organization | Proposed |
+| REL-018 | Leave Request | Employee Profile | Organization | Proposed |
 | REL-019 | Leave Request | Leave Type | Organization | Proposed |
 | REL-020 | Leave Request | Leave Policy | Organization | Proposed |
-| REL-021 | Leave Balance | Employee | Organization | Proposed |
+| REL-021 | Leave Balance | Employee Profile | Organization | Proposed |
 | REL-022 | Leave Balance | Leave Type | Organization | Proposed |
-| REL-023 | Schedule Assignment | Employee | Organization | Proposed |
+| REL-023 | Schedule Assignment | Employee Profile | Organization | Proposed |
 | REL-024 | Schedule Assignment | Work Schedule | Organization | Proposed |
 | REL-025 | Holiday | Organization | Organization | Proposed |
-| REL-026 | Payroll Record | Employee | Organization | Proposed |
+| REL-026 | Payroll Record | Employee Profile | Organization | Proposed |
 | REL-027 | Payroll Record | Salary Structure | Organization | Proposed |
 | REL-028 | Payslip | Payroll Record | Organization | Proposed |
-| REL-029 | Notification | User Account | Context-dependent | Proposed |
+| REL-029 | Notification | Authenticated Account | Context-dependent | Proposed |
 | REL-030 | Invitation | Organization | Organization | Proposed |
 | REL-031 | Audit Log | Organization | Context-dependent | Proposed |
-| REL-032 | Audit Log | User Account | Context-dependent | Proposed |
+| REL-032 | Audit Log | Authenticated Account | Context-dependent | Proposed |
+
+For relationships involving `Authenticated Account`, the final design must preserve the distinction between Platform Accounts and Organization Accounts.
 
 The registry must be expanded or revised as additional entities and relationships are defined.
 
@@ -165,37 +194,63 @@ Some relationships may eventually be implemented through embedded documents, arr
 
 The following requirements are already established by the identity architecture and must be respected during database design.
 
-### 4.1 Organization account and organization
+### 4.1 Organization Account and Organization
 
-- Every organization account belongs to exactly one organization.
-- An organization account cannot access or switch to another organization.
-- A person working for multiple organizations must have separate organization accounts.
+- Every Organization Account belongs to exactly one organization.
+- An Organization Account cannot access or switch to another organization.
+- A person working for multiple organizations must have separate Organization Accounts.
+- An organization may have multiple Organization Accounts.
 
-**Cardinality requirement:** Each organization account has exactly one organization. The number of accounts an organization can have will be defined by the account and subscription rules.
+**Cardinality requirement:** Each Organization Account has exactly one organization. An organization can have multiple accounts.
 
-### 4.2 Organization account and employee profile
+The physical representation of this relationship remains open. It may be implemented directly on the account record or through another approved database structure.
 
-- An employee profile belongs to exactly one organization.
-- An employee profile must be associated with exactly one organization account.
-- An organization account may be associated with zero or one employee profile.
-- An employee account must have exactly one associated employee profile.
-- An organization administrator account that is not an employee may have no employee profile.
-- An HR/admin who is also an employee uses the same organization account with additional permissions.
+### 4.2 Organization Account and Employee Profile
 
-**Important:** An employee profile and an organization account are different concepts. They must not be treated as interchangeable.
+- An Employee Profile belongs to exactly one organization.
+- An Employee Profile must be associated with exactly one Organization Account.
+- An Organization Account may be associated with zero or one Employee Profile.
+- An employee account must have exactly one associated Employee Profile.
+- An Organization Account used for administrative purposes without an employee record may have no Employee Profile.
+- An HR/admin who is also an employee uses the same Organization Account with additional permissions.
 
-### 4.3 Platform account and organization account
+**Same-organization constraint:**
 
-- Platform accounts and organization accounts represent separate authentication identities.
-- A platform account must not automatically provide organization access.
+The Organization Account and its associated Employee Profile must belong to the same organization.
+
+Example:
+
+- Account A belongs to Company A.
+- Employee Profile A belongs to Company A.
+- This association is permitted.
+
+However:
+
+- Account A belongs to Company A.
+- Employee Profile B belongs to Company B.
+- This association is prohibited.
+
+The backend must enforce this constraint whenever the relationship is created, updated, or accessed.
+
+**Important:** An Employee Profile and an Organization Account are different concepts. They must not be treated as interchangeable.
+
+The physical implementation of this relationship remains open.
+
+### 4.3 Platform Account and Organization Account
+
+- Platform Accounts and Organization Accounts represent separate authentication identities.
+- Platform Accounts use the Platform authentication and authorization context.
+- Organization Accounts use the Organization authentication and authorization context.
+- A Platform Account must not automatically provide Organization access.
 - A person who is both a platform administrator and an organization employee uses separate accounts.
 
-The physical database implementation of these account types remains open.
+This is an identity and access separation requirement, not a requirement for a particular database relationship or separate collection.
 
-### 4.4 Session and account
+### 4.4 Session and Authenticated Account
 
-- A session must belong to an authenticated account.
+- A session must belong to exactly one authenticated account.
 - Sessions must remain within their respective authentication context.
+- A session must not allow an account to switch its organization identity.
 - Revoking an account's sessions must prevent those sessions from being used again.
 
 The exact session-to-account storage design remains an implementation decision.
@@ -206,7 +261,7 @@ The exact session-to-account storage design remains an implementation decision.
 
 The backend must validate every relationship before accepting a database operation.
 
-### 5.1 Existence validation
+### 5.1 Existence Validation
 
 The referenced record must exist before a relationship is created.
 
@@ -214,15 +269,15 @@ Example:
 
 An employee cannot be assigned to a department that does not exist.
 
-### 5.2 Ownership validation
+### 5.2 Ownership Validation
 
 The referenced record must belong to the expected owner or module.
 
 Example:
 
-A payroll record must reference a valid employee profile.
+A payroll record must reference a valid Employee Profile.
 
-### 5.3 Tenant validation
+### 5.3 Tenant Validation
 
 When both records are organization-owned, they must belong to the same organization.
 
@@ -232,7 +287,9 @@ If an attendance record belongs to Organization A, its employee must also belong
 
 A record belonging to Organization B must never be accepted as a reference.
 
-### 5.4 Status validation
+The same rule applies to the Organization Account-to-Employee Profile relationship.
+
+### 5.4 Status Validation
 
 The backend must consider the status of referenced records.
 
@@ -244,7 +301,7 @@ Examples:
 
 Historical records may continue referencing inactive, terminated, or archived entities when required.
 
-### 5.5 Update validation
+### 5.5 Update Validation
 
 Changing a relationship must trigger the same validation as creating one.
 
@@ -261,15 +318,16 @@ Examples of constraints that need to be evaluated:
 | Entity or relationship | Potential unique constraint |
 |---|---|
 | Organization | Organization slug or identifier |
-| Organization account | Email within the appropriate organization scope |
-| Platform account | Email within the platform account scope |
-| Employee | Employee identifier within an organization |
+| Organization Account | Email within the appropriate organization scope |
+| Platform Account | Email within the platform account scope |
+| Employee Profile | Employee identifier within an organization |
 | Department | Department name or code within an organization, if required |
 | Designation | Designation name or code within an organization, if required |
 | Attendance | Employee and applicable attendance date or period |
-| Leave balance | Employee and leave type for the relevant period |
-| Schedule assignment | Employee and applicable assignment period |
-| Payroll record | Employee and payroll period, subject to payroll rules |
+| Leave Balance | Employee and leave type for the relevant period |
+| Schedule Assignment | Employee and applicable assignment period |
+| Payroll Record | Employee and payroll period, subject to payroll rules |
+| Organization Account-to-Employee Profile | Each Organization Account has at most one associated Employee Profile; each Employee Profile has exactly one associated Organization Account |
 
 These are examples for domain modeling, not approved indexes.
 
@@ -297,7 +355,7 @@ Example:
 
 An inactive department may remain referenced by historical employee records.
 
-### 7.2 Employee termination
+### 7.2 Employee Termination
 
 Employee termination must not automatically delete:
 
@@ -310,7 +368,9 @@ Employee termination must not automatically delete:
 
 The employee's account access and employment status must be handled separately.
 
-### 7.3 Organization archival
+The associated Organization Account must lose normal employee access according to the termination workflow.
+
+### 7.3 Organization Archival
 
 Archiving an organization must not automatically delete its historical business records.
 
@@ -387,6 +447,8 @@ Rules:
 5. Tenant ownership changes must be reviewed for security impact.
 6. Constraint changes must be reflected in the entity's database specification.
 7. Rejected or deferred relationships must not be presented as approved architecture.
+8. Confirmed identity relationship requirements must not be weakened or contradicted by an ERD.
+9. Conceptual relationships must not automatically be interpreted as separate physical collections.
 
 The conceptual ERD may show possible relationships, but it must not be treated as the final physical database design.
 
@@ -408,7 +470,7 @@ Use this template when defining an individual relationship.
 
 **Target owner:** TBD
 
-**Tenant scope:** Platform / Organization / Shared
+**Tenant scope:** Platform / Organization / Shared / Context-dependent
 
 **Cardinality:** TBD
 
@@ -445,9 +507,11 @@ Use this template when defining an individual relationship.
 
 The following decisions must be completed during domain modeling:
 
-- Final cardinality for every proposed relationship.
+- Final cardinality for every proposed domain relationship.
 - Which relationships are mandatory or optional.
-- Physical implementation of account-to-organization and account-to-employee relationships.
+- Physical implementation of the Organization Account-to-Organization relationship.
+- Physical implementation of the Organization Account-to-Employee Profile relationship.
+- Physical implementation of session-to-account relationships.
 - Whether employee department, designation, and work location assignments require historical assignment records.
 - How multiple work locations or changing assignments will be represented.
 - Attendance record uniqueness and attendance-day rules.
@@ -470,8 +534,10 @@ This document can be considered ready for approval when:
 
 - All major entities have been identified.
 - All required relationships have been documented.
+- Confirmed identity relationships are represented correctly.
 - Cardinalities and required/optional rules have been reviewed.
 - Organization ownership and tenant boundaries are clear.
+- Same-organization account and employee profile validation is established.
 - Referential validation rules are defined.
 - Unique constraints are documented.
 - Lifecycle behavior is defined.
