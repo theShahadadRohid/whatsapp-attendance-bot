@@ -1,0 +1,34 @@
+
+erDiagram
+    ORGANIZATION {
+        string organizationId PK
+    }
+
+    DEPARTMENT {
+        string departmentId PK
+        string organizationId FK
+    }
+
+    DESIGNATION {
+        string designationId PK
+        string organizationId FK
+    }
+
+    WORK_LOCATION {
+        string workLocationId PK
+        string organizationId FK
+    }
+
+    EMPLOYEE_PROFILE {
+        string employeeProfileId PK
+        string organizationId FK
+    }
+
+    ORGANIZATION ||--o{ DEPARTMENT : "has"
+    ORGANIZATION ||--o{ DESIGNATION : "defines"
+    ORGANIZATION ||--o{ WORK_LOCATION : "has"
+    ORGANIZATION ||--o{ EMPLOYEE_PROFILE : "employs"
+
+    DEPARTMENT o|--o{ EMPLOYEE_PROFILE : "contains"
+    DESIGNATION o|--o{ EMPLOYEE_PROFILE : "assigned to"
+    WORK_LOCATION o|--o{ EMPLOYEE_PROFILE : "assigned to"

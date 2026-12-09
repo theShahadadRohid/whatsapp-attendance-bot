@@ -1,0 +1,29 @@
+
+erDiagram
+    ORGANIZATION {
+        string organizationId PK
+    }
+
+    ORGANIZATION_ACCOUNT {
+        string organizationAccountId PK
+    }
+
+    EMPLOYEE_PROFILE {
+        string employeeProfileId PK
+    }
+
+    PLATFORM_ACCOUNT {
+        string platformAccountId PK
+    }
+
+    SESSION {
+        string sessionId PK
+    }
+
+    ORGANIZATION ||--o{ ORGANIZATION_ACCOUNT : "has"
+    ORGANIZATION ||--o{ EMPLOYEE_PROFILE : "employs"
+
+    ORGANIZATION_ACCOUNT ||--o| EMPLOYEE_PROFILE : "is associated with"
+
+    ORGANIZATION_ACCOUNT ||--o{ SESSION : "authenticates through"
+    PLATFORM_ACCOUNT ||--o{ SESSION : "authenticates through"
