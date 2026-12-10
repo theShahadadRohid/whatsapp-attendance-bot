@@ -181,6 +181,10 @@ These relationships remain Proposed. Their cardinality, required status, and imp
 | REL-030 | Invitation | Organization | Organization | Proposed |
 | REL-031 | Audit Log | Organization | Context-dependent | Proposed |
 | REL-032 | Audit Log | Authenticated Account | Context-dependent | Proposed |
+REL-033	Department	Organization	Organization	Proposed
+REL-034	Designation	Organization	Organization	Proposed
+REL-035	Work Location	Organization	Organization	Proposed
+REL-036	Employee Profile	Organization	Organization	Proposed
 
 For relationships involving `Authenticated Account`, the final design must preserve the distinction between Platform Accounts and Organization Accounts.
 
@@ -441,7 +445,7 @@ The relationship registry and ERDs must always remain consistent.
 Rules:
 
 1. Every approved relationship must appear in the relevant ERD.
-2. Every relationship shown in an ERD must have a corresponding registry entry.
+2. Every relationship shown in an ERD must have a corresponding registry entry. Conceptual relationships may remain Proposed until their cardinality and constraints are reviewed.
 3. Cardinality changes must be reflected in both documents.
 4. Required or optional relationship changes must be documented.
 5. Tenant ownership changes must be reviewed for security impact.

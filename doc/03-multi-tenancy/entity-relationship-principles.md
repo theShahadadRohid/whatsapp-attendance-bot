@@ -103,7 +103,7 @@ An employee profile must belong to exactly one organization.
 
 An organization account belongs to exactly one organization.
 
-An employee account must be associated with the employee profile it represents.
+An Organization Account may be associated with zero or one Employee Profile. An Organization Account used for employee self-service must be associated with exactly one Employee Profile. Each Employee Profile must be associated with exactly one Organization Account. Both must belong to the same organization.
 
 An organization account used only for administrative work may exist without an employee profile.
 
@@ -140,7 +140,7 @@ For example:
 
 - Organization ID.
 - User Account ID.
-- Employee ID.
+- Employee Profile ID.
 - Department ID.
 - Attendance Record ID.
 - Leave Request ID.
@@ -178,7 +178,7 @@ Examples:
 | Platform account | Platform |
 | Organization | Platform |
 | Organization account | Organization / Identity Services |
-| Employee profile | Employee / Organization domain |
+| Employee Profile	Organization — Employee domain |
 | Department | Organization |
 | Attendance record | Organization |
 | Leave request | Organization |

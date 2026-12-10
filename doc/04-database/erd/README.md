@@ -25,21 +25,26 @@ A diagram must not be treated as the final database implementation.
 
 ## 2. Diagram Catalogue
 
-Store the following Mermaid ERD files in this directory.
+The following conceptual ERD files are currently maintained in this directory.
 
-| File | Purpose |
-|---|---|
-| `global-erd.mmd` | Overall view of all major domain entities and relationships |
-| `identity-erd.mmd` | Accounts, sessions, authentication identities, and access relationships |
-| `organization-erd.mmd` | Organization administration and organization-owned entities |
-| `employee-erd.mmd` | Employee profiles, employment information, and employee self-service entities |
-| `attendance-erd.mmd` | Attendance records, policies, adjustments, and review entities |
-| `leave-erd.mmd` | Leave requests, types, policies, balances, and history |
-| `payroll-erd.mmd` | Payroll records, salary structures, adjustments, and payslips |
+| File | Purpose | Status |
+|---|---|---|
+| `identity-erd.mmd` | Accounts, sessions, and identity relationships | Conceptual — Under Review |
+| `organization-erd.mmd` | Organization, departments, designations, work locations, and employee relationships | Conceptual — Under Review |
+| `employee-erd.mmd` | Employee profiles and employee-related records | Conceptual — Under Review |
+| `attendance-erd.mmd` | Attendance records, policies, adjustments, and reviews | Conceptual — Under Review |
+| `leave-erd.mmd` | Leave requests, types, policies, balances, and history | Conceptual — Under Review |
+| `payroll-erd.mmd` | Payroll records, salary structures, adjustments, and payslips | Conceptual — Under Review |
+
+### Deferred diagram
+
+| File | Purpose | Status |
+|---|---|---|
+| `global-erd.mmd` | Overall view of major system entities and relationships | Deferred |
+
+The global ERD will be created only when the domain-specific diagrams have been reviewed and their relationships are sufficiently stable.
 
 Additional diagrams may be introduced when a domain becomes too complex to represent clearly in an existing diagram.
-
----
 
 ## 3. Diagram Responsibilities
 

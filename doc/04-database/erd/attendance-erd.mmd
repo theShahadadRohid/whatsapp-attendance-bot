@@ -1,0 +1,45 @@
+
+erDiagram
+    ORGANIZATION {
+        string organizationId PK
+    }
+
+    EMPLOYEE_PROFILE {
+        string employeeProfileId PK
+        string organizationId FK
+    }
+
+    ATTENDANCE_POLICY {
+        string attendancePolicyId PK
+        string organizationId FK
+    }
+
+    ATTENDANCE_RECORD {
+        string attendanceRecordId PK
+        string organizationId FK
+        string employeeProfileId FK
+        string attendancePolicyId FK
+    }
+
+    ATTENDANCE_ADJUSTMENT {
+        string attendanceAdjustmentId PK
+        string organizationId FK
+        string attendanceRecordId FK
+    }
+
+    ATTENDANCE_REVIEW_RECORD {
+        string attendanceReviewRecordId PK
+        string organizationId FK
+        string attendanceRecordId FK
+    }
+
+    ORGANIZATION ||--o{ EMPLOYEE_PROFILE : "has"
+    ORGANIZATION ||--o{ ATTENDANCE_POLICY : "defines"
+    ORGANIZATION ||--o{ ATTENDANCE_RECORD : "owns"
+    ORGANIZATION ||--o{ ATTENDANCE_ADJUSTMENT : "owns"
+    ORGANIZATION ||--o{ ATTENDANCE_REVIEW_RECORD : "owns"
+
+    EMPLOYEE_PROFILE ||--o{ ATTENDANCE_RECORD : "has"
+    ATTENDANCE_POLICY o|--o{ ATTENDANCE_RECORD : "governs"
+    ATTENDANCE_RECORD ||--o{ ATTENDANCE_ADJUSTMENT : "may have"
+    ATTENDANCE_RECORD ||--o{ ATTENDANCE_REVIEW_RECORD : "may have"

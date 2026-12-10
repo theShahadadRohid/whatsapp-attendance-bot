@@ -1,0 +1,54 @@
+
+erDiagram
+    ORGANIZATION {
+        string organizationId PK
+    }
+
+    EMPLOYEE_PROFILE {
+        string employeeProfileId PK
+        string organizationId FK
+    }
+
+    LEAVE_TYPE {
+        string leaveTypeId PK
+        string organizationId FK
+    }
+
+    LEAVE_POLICY {
+        string leavePolicyId PK
+        string organizationId FK
+    }
+
+    LEAVE_BALANCE {
+        string leaveBalanceId PK
+        string organizationId FK
+        string employeeProfileId FK
+        string leaveTypeId FK
+    }
+
+    LEAVE_REQUEST {
+        string leaveRequestId PK
+        string organizationId FK
+        string employeeProfileId FK
+        string leaveTypeId FK
+    }
+
+    LEAVE_HISTORY {
+        string leaveHistoryId PK
+        string organizationId FK
+        string leaveRequestId FK
+    }
+
+    ORGANIZATION ||--o{ EMPLOYEE_PROFILE : "has"
+    ORGANIZATION ||--o{ LEAVE_TYPE : "defines"
+    ORGANIZATION ||--o{ LEAVE_POLICY : "defines"
+    ORGANIZATION ||--o{ LEAVE_BALANCE : "owns"
+    ORGANIZATION ||--o{ LEAVE_REQUEST : "owns"
+    ORGANIZATION ||--o{ LEAVE_HISTORY : "owns"
+
+    EMPLOYEE_PROFILE ||--o{ LEAVE_BALANCE : "has"
+    EMPLOYEE_PROFILE ||--o{ LEAVE_REQUEST : "submits"
+    LEAVE_TYPE ||--o{ LEAVE_BALANCE : "tracks"
+    LEAVE_TYPE ||--o{ LEAVE_REQUEST : "categorizes"
+    LEAVE_POLICY o|--o{ LEAVE_REQUEST : "governs"
+    LEAVE_REQUEST ||--o{ LEAVE_HISTORY : "records changes"

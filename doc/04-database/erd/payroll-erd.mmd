@@ -1,0 +1,50 @@
+
+erDiagram
+    ORGANIZATION {
+        string organizationId PK
+    }
+
+    EMPLOYEE_PROFILE {
+        string employeeProfileId PK
+        string organizationId FK
+    }
+
+    PAYROLL_SETTING {
+        string payrollSettingId PK
+        string organizationId FK
+    }
+
+    SALARY_STRUCTURE {
+        string salaryStructureId PK
+        string organizationId FK
+    }
+
+    PAYROLL_RECORD {
+        string payrollRecordId PK
+        string organizationId FK
+        string employeeProfileId FK
+    }
+
+    PAYROLL_ADJUSTMENT {
+        string payrollAdjustmentId PK
+        string organizationId FK
+        string payrollRecordId FK
+    }
+
+    PAYSLIP {
+        string payslipId PK
+        string organizationId FK
+        string payrollRecordId FK
+    }
+
+    ORGANIZATION ||--o{ EMPLOYEE_PROFILE : "has"
+    ORGANIZATION ||--o{ PAYROLL_SETTING : "configures"
+    ORGANIZATION ||--o{ SALARY_STRUCTURE : "defines"
+    ORGANIZATION ||--o{ PAYROLL_RECORD : "owns"
+    ORGANIZATION ||--o{ PAYROLL_ADJUSTMENT : "owns"
+    ORGANIZATION ||--o{ PAYSLIP : "owns"
+
+    EMPLOYEE_PROFILE ||--o{ PAYROLL_RECORD : "has"
+    SALARY_STRUCTURE o|--o{ PAYROLL_RECORD : "may apply to"
+    PAYROLL_RECORD ||--o{ PAYROLL_ADJUSTMENT : "has"
+    PAYROLL_RECORD ||--o| PAYSLIP : "generates"

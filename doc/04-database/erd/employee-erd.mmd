@@ -1,0 +1,60 @@
+
+erDiagram
+    ORGANIZATION {
+        string organizationId PK
+    }
+
+    ORGANIZATION_ACCOUNT {
+        string organizationAccountId PK
+    }
+
+    EMPLOYEE_PROFILE {
+        string employeeProfileId PK
+        string organizationId FK
+        string organizationAccountId FK
+    }
+
+    ATTENDANCE_RECORD {
+        string attendanceRecordId PK
+        string employeeProfileId FK
+        string organizationId FK
+    }
+
+    LEAVE_REQUEST {
+        string leaveRequestId PK
+        string employeeProfileId FK
+        string organizationId FK
+    }
+
+    SCHEDULE_ASSIGNMENT {
+        string scheduleAssignmentId PK
+        string employeeProfileId FK
+        string organizationId FK
+    }
+
+    PAYROLL_RECORD {
+        string payrollRecordId PK
+        string employeeProfileId FK
+        string organizationId FK
+    }
+
+    EMPLOYEE_DOCUMENT {
+        string employeeDocumentId PK
+        string employeeProfileId FK
+        string organizationId FK
+    }
+
+    ORGANIZATION ||--o{ EMPLOYEE_PROFILE : "employs"
+    ORGANIZATION ||--o{ ATTENDANCE_RECORD : "owns"
+    ORGANIZATION ||--o{ LEAVE_REQUEST : "owns"
+    ORGANIZATION ||--o{ SCHEDULE_ASSIGNMENT : "owns"
+    ORGANIZATION ||--o{ PAYROLL_RECORD : "owns"
+    ORGANIZATION ||--o{ EMPLOYEE_DOCUMENT : "owns"
+
+    ORGANIZATION_ACCOUNT ||--o| EMPLOYEE_PROFILE : "is associated with"
+
+    EMPLOYEE_PROFILE ||--o{ ATTENDANCE_RECORD : "has"
+    EMPLOYEE_PROFILE ||--o{ LEAVE_REQUEST : "submits"
+    EMPLOYEE_PROFILE ||--o{ SCHEDULE_ASSIGNMENT : "receives"
+    EMPLOYEE_PROFILE ||--o{ PAYROLL_RECORD : "has"
+    EMPLOYEE_PROFILE ||--o{ EMPLOYEE_DOCUMENT : "has"

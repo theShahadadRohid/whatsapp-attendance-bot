@@ -111,7 +111,7 @@ These collections represent organization structure, employee identities, and emp
 
 | Collection | Logical owner | Tenant-owned? | Purpose | Status |
 |---|---|---|---|---|
-| Employees | Organization — Employee domain | Yes | Employee profiles and employment identities | Proposed |
+| Employees profiles | Organization — Employee domain | Yes | Employee profiles and employment identities | Proposed |
 | Departments | Organization | Yes | Organization departments | Proposed |
 | Designations | Organization | Yes | Job titles and positions | Proposed |
 | Work locations | Organization | Yes | Office and work location definitions | Proposed |
